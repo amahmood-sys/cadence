@@ -1,0 +1,9 @@
+.build/
+.build-device/
+xcuserdata/
+DerivedData/
+*.xcuserstate
+.DS_Store
+
+# Claude Code project instructions — internal tooling config, not part of the app
+CLAUDE.md
