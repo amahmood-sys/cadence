@@ -111,4 +111,8 @@ enum Format {
         let clamped = max(0, seconds)
         return String(format: "%02d:%02d", clamped / 60, clamped % 60)
     }
+
+    static func weekLabel(_ weekStart: Date) -> String {
+        weekStart.formatted(.dateTime.month(.abbreviated).day())
+    }
 }

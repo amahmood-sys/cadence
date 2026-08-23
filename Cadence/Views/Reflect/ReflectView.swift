@@ -61,6 +61,10 @@ struct ReflectView: View {
 
                     // Derived block and analysis
                     if eveningDone { analysisSection }
+
+                    // Weekly trends and stats, computed entirely on device
+                    if !trends.weeklyCompletion.isEmpty { weeklyCompletionSection }
+                    statsRow
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 16)
@@ -192,6 +196,98 @@ struct ReflectView: View {
                 .disabled(isAnalyzing)
             }
         }
+    }
+
+    // MARK: - Trends
+
+    /// Computed synchronously from the on-device archive — same computation `analyze` uses,
+    /// just read here without sending anything anywhere.
+    private var trends: ReflectionTrends {
+        ReflectionTrends.build(
+            reflections: reflections.filter(\.hasContent),
+            tasks: tasks,
+            profile: ProductivityProfile.build(from: tasks)
+        )
+    }
+
+    private var weeklyCompletionSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("WEEKLY COMPLETION")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 0) {
+                let weeks = trends.weeklyCompletion.suffix(3)
+                ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
+                    let isCurrent = index == weeks.count - 1
+                    HStack(spacing: 12) {
+                        Text(Format.weekLabel(week.weekStart).uppercased())
+                            .font(.system(size: 10, weight: isCurrent ? .bold : .regular, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 64, alignment: .leading)
+
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(Color.primary.opacity(0.06))
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(Theme.moss.opacity(isCurrent ? 1 : 0.5 + 0.22 * Double(index) / Double(max(1, weeks.count - 1))))
+                                    .frame(width: geo.size.width * week.rate)
+                            }
+                        }
+                        .frame(height: 8)
+
+                        Text("\(Int((week.rate * 100).rounded()))%")
+                            .font(.system(size: 11, weight: isCurrent ? .bold : .regular, design: .monospaced))
+                            .foregroundStyle(isCurrent ? .primary : .secondary)
+                            .frame(width: 34, alignment: .trailing)
+                    }
+                    .padding(.vertical, 8)
+
+                    if index < weeks.count - 1 {
+                        Divider().overlay(Color.primary.opacity(0.06))
+                    }
+                }
+            }
+        }
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: 0) {
+            statItem(value: "\(trends.streak)", label: "DAY STREAK")
+            Spacer()
+            statItem(value: "\(trends.reflectionCount)", label: "ENTRIES")
+            Spacer()
+            statItem(value: driftLabel, label: "ESTIMATE DRIFT")
+        }
+    }
+
+    private func statItem(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value)
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+            Text(label)
+                .font(.system(size: 11.5, weight: .regular, design: .monospaced))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var driftLabel: String {
+        let completed = tasks.filter { $0.status == .completed && $0.actualMinutes > 0 && $0.estimatedMinutes > 0 }
+        guard completed.count >= 3 else { return "—" }
+
+        let ratios: [Double] = completed.map { task in
+            let actual = Double(task.actualMinutes)
+            let estimated = Double(task.estimatedMinutes)
+            return actual / estimated
+        }
+        let averageRatio: Double = ratios.reduce(0, +) / Double(ratios.count)
+        let percent: Int = Int((averageRatio - 1) * 100)
+
+        if percent == 0 { return "on target" }
+        return percent > 0 ? "+\(percent)%" : "\(percent)%"
     }
 
     @ViewBuilder

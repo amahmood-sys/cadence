@@ -25,7 +25,24 @@ struct TimeDialView: View {
         }
     }
 
+    /// The ring, arcs, now-marker and center text all live in a fixed 210×210 box (`ring`), and
+    /// the hour-tick labels sit in a larger 260×260 box around it. Ticks are drawn at radius 125
+    /// — outside the ring's own 105pt radius — so they need that extra room reserved, or they
+    /// render past the dial's reported bounds and overlap whatever comes after it in the VStack.
     private var dialContent: some View {
+        ZStack {
+            ring
+
+            // Hour ticks outside the ring: 6A, 12P, 6P, 12A (mono 8.5)
+            hourTick("6A", hourAngle: 0)    // 6 AM at top
+            hourTick("12P", hourAngle: 90)  // 12 PM at right
+            hourTick("6P", hourAngle: 180)  // 6 PM at bottom
+            hourTick("12A", hourAngle: 270) // 12 AM at left
+        }
+        .frame(width: 260, height: 260)
+    }
+
+    private var ring: some View {
         ZStack {
             // Background track: 12pt stroke, 9% ink
             Circle()
@@ -41,7 +58,7 @@ struct TimeDialView: View {
                 )
             }
 
-            // "Now" marker: 2pt line from radius 98 to 114
+            // "Now" marker: 2pt line from radius 90 to 105, i.e. just outside the track
             nowMarker
 
             // Center text: serif 38 remaining time + 12.5 "still booked"
@@ -53,30 +70,24 @@ struct TimeDialView: View {
                     .font(.system(size: 12.5, weight: .regular, design: .default))
                     .foregroundStyle(.secondary)
             }
-
-            // Hour ticks outside the ring: 6A, 12P, 6P, 12A (mono 8.5)
-            hourTick("6A", hourAngle: 0)    // 6 AM at top
-            hourTick("12P", hourAngle: 90)  // 12 PM at right
-            hourTick("6P", hourAngle: 180)  // 6 PM at bottom
-            hourTick("12A", hourAngle: 270) // 12 AM at left
         }
         .frame(width: 210, height: 210)
     }
 
+    /// Sized and positioned within its own 210×210 box (matching `ring`) so the rotation anchor
+    /// lands on the dial's true center and the mark sweeps the ring's outer edge, not the middle
+    /// of the center text.
     private var nowMarker: some View {
         let hour = Double(calendar.component(.hour, from: now))
         let minute = Double(calendar.component(.minute, from: now))
         let totalMinutes = hour * 60 + minute
         let angle = ((totalMinutes - 360) / (24 * 60)) * 360  // 6 AM = 0°
 
-        return VStack(spacing: 0) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.3))
-                .frame(width: 2, height: 16)
-            Spacer()
-        }
-        .frame(height: 114)
-        .rotationEffect(.degrees(angle), anchor: .center)
+        return Rectangle()
+            .fill(Color.primary.opacity(0.3))
+            .frame(width: 2, height: 16)
+            .frame(width: 210, height: 210, alignment: .top)
+            .rotationEffect(.degrees(angle), anchor: .center)
     }
 
     private func hourTick(_ label: String, hourAngle: Double) -> some View {

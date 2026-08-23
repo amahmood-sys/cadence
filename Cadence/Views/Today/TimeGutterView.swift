@@ -2,13 +2,20 @@ import SwiftUI
 import SwiftData
 
 /// Time-ordered task list with hairline-separated rows, 56pt time-gutter column.
-/// Rows: carried-over (moss-tinted), today (time-ordered), next-up (accent-tinted), unscheduled.
+/// Rows: carried-over (moss-tinted), today (tasks + calendar events + free slots), unscheduled.
 struct TimeGutterView: View {
     @Query private var tasks: [TaskItem]
+    @Query private var preferenceRecords: [Preferences]
     @Environment(\.modelContext) private var modelContext
     let now: Date
     let calendar: Calendar
     let calendarService: CalendarService?
+    var onToggleComplete: (TaskItem) -> Void = { _ in }
+    var onStartFocus: (TaskItem) -> Void = { _ in }
+    var onOpenDetail: (TaskItem) -> Void = { _ in }
+    var onDelete: (TaskItem) -> Void = { _ in }
+
+    private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
 
     var body: some View {
         ScrollView {
@@ -16,7 +23,7 @@ struct TimeGutterView: View {
                 if !carriedOverTasks.isEmpty {
                     gutterSection("CARRIED OVER", rows: carriedOverRows)
                 }
-                if !todayTasks.isEmpty {
+                if !todayRows.isEmpty {
                     gutterSection("TODAY", rows: todayRows)
                 }
                 if !untimedTasks.isEmpty {
@@ -69,13 +76,18 @@ struct TimeGutterView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(row.title)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(.system(size: row.isFreeSlot ? 12 : 17, weight: row.isFreeSlot ? .semibold : .semibold, design: row.isFreeSlot ? .monospaced : .rounded))
+                    .strikethrough(row.isCompleted, color: .secondary)
+                    .foregroundStyle(row.isCompleted ? .secondary : .primary)
+                    .tracking(row.isFreeSlot ? 0.6 : 0)
                 if !row.subtitle.isEmpty {
                     Text(row.subtitle)
-                        .font(.system(size: 12.5, weight: .regular, design: .rounded))
+                        .font(.system(size: row.isFreeSlot ? 10 : 12.5, weight: .regular, design: row.isFreeSlot ? .monospaced : .rounded))
                         .foregroundStyle(.secondary)
+                        .tracking(row.isFreeSlot ? 0.4 : 0)
                 }
             }
+            .opacity(row.isCompleted ? 0.4 : 1)
 
             Spacer()
 
@@ -99,13 +111,51 @@ struct TimeGutterView: View {
         .padding(.vertical, row.isNextUp ? 14 : 12)
         .padding(.horizontal, 22)
         .background(row.backgroundColor)
+        .overlay(alignment: .top) {
+            if row.isFreeSlot {
+                Rectangle()
+                    .fill(Theme.moss.opacity(0.4))
+                    .frame(height: 1)
+                    .overlay(dashedLine)
+            }
+        }
         .contentShape(Rectangle())
+        .onTapGesture {
+            if row.isFreeSlot {
+                row.action?.handler()
+            } else if let task = row.task {
+                onOpenDetail(task)
+            }
+        }
+        // This VStack of rows isn't a List, so .swipeActions has no effect here — a context
+        // menu is the reliable equivalent in a plain ScrollView.
+        .contextMenu {
+            if let task = row.task {
+                Button(role: .destructive) { onDelete(task) } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+        }
     }
+
+    private var dashedLine: some View {
+        GeometryReader { geo in
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 0))
+                path.addLine(to: CGPoint(x: geo.size.width, y: 0))
+            }
+            .stroke(Theme.moss.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
+        .frame(height: 1)
+    }
+
+    // MARK: - Rows
 
     private var carriedOverRows: [GutterRow] {
         carriedOverTasks.map { task in
             GutterRow(
                 id: task.id,
+                task: task,
                 title: task.title,
                 timeLabel: Format.clock(task.scheduledStart ?? now),
                 duration: Format.duration(minutes: task.estimate ?? 0),
@@ -114,37 +164,137 @@ struct TimeGutterView: View {
                 backgroundColor: Theme.moss.opacity(0.07),
                 isBold: true,
                 isNextUp: false,
-                action: .checkbox(isCompleted: task.status == .completed, handler: { toggleTask(task) })
+                isCompleted: task.status == .completed,
+                isFreeSlot: false,
+                action: .checkbox(isCompleted: task.status == .completed, handler: { onToggleComplete(task) })
             )
         }
     }
 
+    /// Merges scheduled tasks and calendar events in time order, then fills gaps of 45+ minutes
+    /// with a free-slot row — surfacing the untimed task most likely to fit there.
     private var todayRows: [GutterRow] {
-        let sorted = todayTasks.sorted { ($0.scheduledStart ?? .distantPast) < ($1.scheduledStart ?? .distantPast) }
-        return sorted.map { task in
-            let nextUp = isNextUp(task)
-            let done = task.status == .completed
-            return GutterRow(
-                id: task.id,
-                title: task.title,
-                timeLabel: Format.clock(task.scheduledStart ?? now),
-                duration: Format.duration(minutes: task.estimate ?? 0),
-                subtitle: done ? "" : (nextUp ? "next up" : ""),
-                tintColor: nextUp ? Theme.slate : .secondary,
-                backgroundColor: nextUp ? Theme.slate.opacity(0.07) : .clear,
-                isBold: nextUp || (task.scheduledStart ?? .distantPast > now),
-                isNextUp: nextUp,
-                action: nextUp
-                    ? .play(handler: { startFocus(task) })
-                    : .checkbox(isCompleted: done, handler: { toggleTask(task) })
-            )
+        enum Entry {
+            case task(TaskItem)
+            case event(BusyInterval)
+            var start: Date {
+                switch self {
+                case .task(let t): t.scheduledStart ?? .distantFuture
+                case .event(let e): e.start
+                }
+            }
+            var end: Date {
+                switch self {
+                case .task(let t): t.scheduledEnd ?? t.scheduledStart ?? .distantFuture
+                case .event(let e): e.end
+                }
+            }
         }
+
+        let entries = (todayTasks.map(Entry.task) + todaysEvents.map(Entry.event))
+            .sorted { $0.start < $1.start }
+
+        var rows: [GutterRow] = []
+        var remainingUntimed = untimedTasks
+        var cursor = workdayStart
+
+        for entry in entries {
+            if entry.start.timeIntervalSince(cursor) >= 45 * 60 {
+                rows.append(freeSlotRow(from: cursor, to: entry.start, candidates: &remainingUntimed))
+            }
+            switch entry {
+            case .task(let task):
+                rows.append(taskRow(task))
+            case .event(let event):
+                rows.append(calendarRow(event))
+            }
+            cursor = max(cursor, entry.end)
+        }
+
+        if workdayEnd.timeIntervalSince(cursor) >= 45 * 60 {
+            rows.append(freeSlotRow(from: cursor, to: workdayEnd, candidates: &remainingUntimed))
+        }
+
+        return rows
+    }
+
+    private func taskRow(_ task: TaskItem) -> GutterRow {
+        let nextUp = isNextUp(task)
+        let done = task.status == .completed
+        return GutterRow(
+            id: task.id,
+            task: task,
+            title: task.title,
+            timeLabel: Format.clock(task.scheduledStart ?? now),
+            duration: Format.duration(minutes: task.estimate ?? 0),
+            subtitle: done ? "" : (nextUp ? "next up" : ""),
+            tintColor: nextUp ? Theme.slate : .secondary,
+            backgroundColor: nextUp ? Theme.slate.opacity(0.07) : .clear,
+            isBold: nextUp || (task.scheduledStart ?? .distantPast > now),
+            isNextUp: nextUp,
+            isCompleted: done,
+            isFreeSlot: false,
+            action: nextUp
+                ? .play(handler: { onStartFocus(task) })
+                : .checkbox(isCompleted: done, handler: { onToggleComplete(task) })
+        )
+    }
+
+    private func calendarRow(_ event: BusyInterval) -> GutterRow {
+        GutterRow(
+            id: event.id,
+            task: nil,
+            title: event.title,
+            timeLabel: Format.clock(event.start),
+            duration: "",
+            subtitle: "CALENDAR · \(Format.duration(minutes: Int(event.end.timeIntervalSince(event.start) / 60)))",
+            tintColor: .secondary,
+            backgroundColor: Color.primary.opacity(0.03),
+            isBold: false,
+            isNextUp: false,
+            isCompleted: false,
+            isFreeSlot: false,
+            action: nil
+        )
+    }
+
+    /// Picks the best-fitting untimed task for a gap — the longest one that still fits, so the
+    /// slot isn't wasted on something far shorter than the room available.
+    private func freeSlotRow(from start: Date, to end: Date, candidates: inout [TaskItem]) -> GutterRow {
+        let minutes = Int(end.timeIntervalSince(start) / 60)
+        let fittingIndices = candidates.indices.filter { index in
+            guard let estimate = candidates[index].estimate else { return false }
+            return estimate <= minutes
+        }
+        let fitIndex = fittingIndices.max { candidates[$0].estimate ?? 0 < candidates[$1].estimate ?? 0 }
+
+        let fitting = fitIndex.map { candidates[$0] }
+        if let fitIndex { candidates.remove(at: fitIndex) }
+
+        return GutterRow(
+            id: UUID(),
+            task: nil,
+            title: "\(Format.duration(minutes: minutes)) FREE",
+            timeLabel: Format.clock(start),
+            duration: "",
+            subtitle: fitting.map { "FITS \"\($0.title.uppercased())\"" } ?? "NOTHING SCHEDULED",
+            tintColor: Theme.moss,
+            backgroundColor: .clear,
+            isBold: false,
+            isNextUp: false,
+            isCompleted: false,
+            isFreeSlot: true,
+            action: fitting.map { task in
+                .checkbox(isCompleted: false, handler: { bookIntoSlot(task, start: start, end: end) })
+            }
+        )
     }
 
     private var untimedRows: [GutterRow] {
         untimedTasks.map { task in
             GutterRow(
                 id: task.id,
+                task: task,
                 title: task.title,
                 timeLabel: "ANY",
                 duration: Format.duration(minutes: task.estimate ?? 0),
@@ -153,10 +303,14 @@ struct TimeGutterView: View {
                 backgroundColor: .clear,
                 isBold: false,
                 isNextUp: false,
-                action: .checkbox(isCompleted: false, handler: { toggleTask(task) })
+                isCompleted: false,
+                isFreeSlot: false,
+                action: .checkbox(isCompleted: false, handler: { onToggleComplete(task) })
             )
         }
     }
+
+    // MARK: - Data
 
     private var carriedOverTasks: [TaskItem] {
         tasks.filter { task in
@@ -173,10 +327,22 @@ struct TimeGutterView: View {
         }
     }
 
+    private var todaysEvents: [BusyInterval] {
+        calendarService?.events(on: now) ?? []
+    }
+
     private var untimedTasks: [TaskItem] {
         tasks
             .filter { $0.scheduledStart == nil && $0.status != .completed && $0.status != .cancelled }
             .sorted { $0.importance.rawValue > $1.importance.rawValue }
+    }
+
+    private var workdayStart: Date {
+        calendar.date(bySettingHour: preferences.workdayStart.hour ?? 9, minute: preferences.workdayStart.minute ?? 0, second: 0, of: now) ?? now
+    }
+
+    private var workdayEnd: Date {
+        calendar.date(bySettingHour: preferences.workdayEnd.hour ?? 21, minute: preferences.workdayEnd.minute ?? 0, second: 0, of: now) ?? now
     }
 
     private func isNextUp(_ task: TaskItem) -> Bool {
@@ -184,20 +350,18 @@ struct TimeGutterView: View {
         return start <= now && now < end
     }
 
-    private func toggleTask(_ task: TaskItem) {
+    private func bookIntoSlot(_ task: TaskItem, start: Date, end: Date) {
+        guard let minutes = task.estimate else { return }
         withAnimation(.snappy(duration: 0.28)) {
-            task.status = task.status == .completed ? .scheduled : .completed
+            task.schedule(start: start, end: start.addingTimeInterval(TimeInterval(minutes * 60)))
         }
         try? modelContext.save()
-    }
-
-    private func startFocus(_ task: TaskItem) {
-        // Trigger focus flow
     }
 }
 
 struct GutterRow {
     let id: UUID
+    let task: TaskItem?
     let title: String
     let timeLabel: String
     let duration: String
@@ -206,6 +370,8 @@ struct GutterRow {
     let backgroundColor: Color
     let isBold: Bool
     let isNextUp: Bool
+    let isCompleted: Bool
+    let isFreeSlot: Bool
     let action: RowAction?
 
     enum RowAction {

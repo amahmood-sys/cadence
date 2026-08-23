@@ -35,19 +35,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ForEach(DashboardModule.allCases) { module in
-                        Toggle(module.label, isOn: Binding(
-                            get: { !preferences.hiddenModules.contains(module.rawValue) },
-                            set: { preferences.setModule(module, visible: $0) }
-                        ))
-                    }
-                } header: {
-                    Text("Today dashboard")
-                } footer: {
-                    Text("Choose which modules appear on Today.")
-                }
-
-                Section {
                     Toggle("Use the AI layer", isOn: $preferences.aiEnabled)
                     SecureField("DeepSeek API key", text: $apiKey)
                         .textInputAutocapitalization(.never)
@@ -151,8 +138,6 @@ struct SettingsView: View {
             .onChange(of: preferences.aiEnabled) { _, _ in persist() }
             .onChange(of: preferences.shareReflectionsWithAI) { _, _ in persist() }
             .onChange(of: preferences.notificationsEnabled) { _, _ in persist() }
-            .onChange(of: preferences.hiddenModules) { _, _ in persist() }
-            .onChange(of: preferences.dashboardModuleOrder) { _, _ in persist() }
             .onDisappear { persist() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
