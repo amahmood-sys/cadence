@@ -24,12 +24,34 @@ enum Typography {
         UINavigationBar.appearance().compactAppearance = appearance
         UINavigationBar.appearance().scrollEdgeAppearance = appearance
     }
+
+    /// Font helpers for new design system (uses system fonts until custom fonts are added to project)
+    static func sourceSerif(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        // TODO: Replace with Source Serif 4 when added to Xcode project
+        return .system(size: size, weight: weight, design: .default)
+    }
+
+    static func publicSans(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        // TODO: Replace with Public Sans when added to Xcode project
+        return .system(size: size, weight: weight, design: .default)
+    }
+
+    static func jetbrainsMono(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        // TODO: Replace with JetBrains Mono when added to Xcode project
+        return .system(size: size, weight: weight, design: .monospaced)
+    }
 }
 
 enum Theme {
-    /// Named asset, not `Color.accentColor` — the latter reads back the environment tint,
-    /// so feeding it into `.tint()` is circular and silently falls back to system blue.
-    static let accent = Color("AccentColor")
+    /// New design color palette
+    static let slate = Color(red: 0.294, green: 0.369, blue: 0.451) // #4B5D73
+    static let moss = Color(red: 0.306, green: 0.382, blue: 0.322) // #4E6152
+    static let paper = Color(red: 0.965, green: 0.953, blue: 0.925) // #F6F3EC
+
+    /// Accent is now slate (primary accent, scheduled work, important UI)
+    static let accent = slate
+
+    /// Surfaces and backgrounds
     static let surface = Color(.secondarySystemGroupedBackground)
     static let canvas = Color(.systemGroupedBackground)
 

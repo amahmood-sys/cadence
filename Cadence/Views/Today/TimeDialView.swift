@@ -1,0 +1,215 @@
+import SwiftUI
+import SwiftData
+
+/// 24-hour circular dial showing time allocation: completed (moss), booked (accent), free (gray).
+/// Center shows remaining booked time. "Now" marker is a 2pt line at current hour.
+/// Starts at 6 AM (top), runs clockwise to 12 AM (left).
+struct TimeDialView: View {
+    @Query private var tasks: [TaskItem]
+    let now: Date
+    let calendar: Calendar
+
+    var body: some View {
+        VStack(spacing: 16) {
+            // Dial: 210×210, centered
+            dialContent
+
+            // Legend: three entries with 6pt dots
+            HStack(spacing: 20) {
+                legendItem("DONE", Format.duration(minutes: doneMinutes), Theme.moss)
+                legendItem("BOOKED", Format.duration(minutes: bookedMinutes), Theme.slate)
+                legendItem("FREE", Format.duration(minutes: freeMinutes), Color.primary.opacity(0.09))
+            }
+            .font(.system(size: 9.5, weight: .regular, design: .monospaced))
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var dialContent: some View {
+        ZStack {
+            // Background track: 12pt stroke, 9% ink
+            Circle()
+                .stroke(Color.primary.opacity(0.09), lineWidth: 12)
+
+            // Arcs for each segment
+            ForEach(Array(daySegments.enumerated()), id: \.offset) { idx, segment in
+                ArcSlice(
+                    start: segment.startFraction,
+                    length: segment.lengthFraction,
+                    color: segment.color,
+                    lineWidth: 12
+                )
+            }
+
+            // "Now" marker: 2pt line from radius 98 to 114
+            nowMarker
+
+            // Center text: serif 38 remaining time + 12.5 "still booked"
+            VStack(spacing: 2) {
+                Text(Format.duration(minutes: remainingBookedMinutes))
+                    .font(.system(size: 38, weight: .semibold, design: .default))
+                    .tracking(-0.3)
+                Text("still booked")
+                    .font(.system(size: 12.5, weight: .regular, design: .default))
+                    .foregroundStyle(.secondary)
+            }
+
+            // Hour ticks outside the ring: 6A, 12P, 6P, 12A (mono 8.5)
+            hourTick("6A", hourAngle: 0)    // 6 AM at top
+            hourTick("12P", hourAngle: 90)  // 12 PM at right
+            hourTick("6P", hourAngle: 180)  // 6 PM at bottom
+            hourTick("12A", hourAngle: 270) // 12 AM at left
+        }
+        .frame(width: 210, height: 210)
+    }
+
+    private var nowMarker: some View {
+        let hour = Double(calendar.component(.hour, from: now))
+        let minute = Double(calendar.component(.minute, from: now))
+        let totalMinutes = hour * 60 + minute
+        let angle = ((totalMinutes - 360) / (24 * 60)) * 360  // 6 AM = 0°
+
+        return VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color.primary.opacity(0.3))
+                .frame(width: 2, height: 16)
+            Spacer()
+        }
+        .frame(height: 114)
+        .rotationEffect(.degrees(angle), anchor: .center)
+    }
+
+    private func hourTick(_ label: String, hourAngle: Double) -> some View {
+        let radians = hourAngle * .pi / 180
+        let offsetRadius = 125.0
+
+        return Text(label)
+            .font(.system(size: 8.5, weight: .regular, design: .monospaced))
+            .foregroundStyle(.secondary.opacity(0.6))
+            .offset(
+                x: sin(radians) * offsetRadius,
+                y: -cos(radians) * offsetRadius
+            )
+    }
+
+    private func legendItem(_ label: String, _ value: String, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text("\(label) \(value)")
+        }
+    }
+
+    // MARK: - Calculations
+
+    private var todayTasks: [TaskItem] {
+        let startOfDay = calendar.startOfDay(for: now)
+        return tasks.filter { task in
+            guard let start = task.scheduledStart else { return false }
+            return calendar.isDate(start, inSameDayAs: startOfDay) && task.status != .cancelled
+        }
+    }
+
+    private var doneMinutes: Int {
+        todayTasks
+            .filter { $0.status == .completed }
+            .reduce(0) { $0 + max($1.actualMinutes, $1.estimate ?? 0) }
+    }
+
+    private var bookedMinutes: Int {
+        todayTasks
+            .filter { $0.status != .completed && $0.status != .cancelled && $0.scheduledStart != nil }
+            .reduce(0) { $0 + ($1.estimate ?? 0) }
+    }
+
+    private var freeMinutes: Int {
+        max(0, (24 * 60) - doneMinutes - bookedMinutes)
+    }
+
+    private var remainingBookedMinutes: Int {
+        todayTasks
+            .filter { task in
+                guard let start = task.scheduledStart else { return false }
+                return start > now && task.status != .completed && task.status != .cancelled
+            }
+            .reduce(0) { $0 + ($1.estimate ?? 0) }
+    }
+
+    private struct DaySegment {
+        let startFraction: Double  // 0.0 = 6 AM
+        let lengthFraction: Double
+        let color: Color
+    }
+
+    private var daySegments: [DaySegment] {
+        var segments: [DaySegment] = []
+
+        // Completed tasks: moss
+        let completedMinutes = doneMinutes
+        if completedMinutes > 0 {
+            segments.append(DaySegment(
+                startFraction: 0,
+                lengthFraction: Double(completedMinutes) / (24 * 60),
+                color: Theme.moss
+            ))
+        }
+
+        // Booked tasks: accent
+        let bookedStart = Double(completedMinutes) / (24 * 60)
+        if bookedMinutes > 0 {
+            segments.append(DaySegment(
+                startFraction: bookedStart,
+                lengthFraction: Double(bookedMinutes) / (24 * 60),
+                color: Theme.slate
+            ))
+        }
+
+        // Free time: light gray (9% opacity)
+        let freeStart = bookedStart + Double(bookedMinutes) / (24 * 60)
+        if freeMinutes > 0 {
+            segments.append(DaySegment(
+                startFraction: freeStart,
+                lengthFraction: Double(freeMinutes) / (24 * 60),
+                color: Color.primary.opacity(0.09)
+            ))
+        }
+
+        return segments
+    }
+}
+
+// Single arc slice on the dial
+struct ArcSlice: View {
+    let start: Double      // 0.0 = 6 AM (top)
+    let length: Double     // fraction of full circle
+    let color: Color
+    let lineWidth: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            let radius = size.width / 2 - lineWidth / 2
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+
+            let startAngle = (start * 360 - 90) * .pi / 180
+            let endAngle = ((start + length) * 360 - 90) * .pi / 180
+
+            var path = Path()
+            path.addArc(
+                center: center,
+                radius: radius,
+                startAngle: .radians(startAngle),
+                endAngle: .radians(endAngle),
+                clockwise: false
+            )
+
+            context.stroke(path, with: .color(color), lineWidth: lineWidth)
+        }
+    }
+}
+
+#Preview {
+    TimeDialView(now: Date(), calendar: .current)
+        .padding()
+        .modelContainer(for: TaskItem.self, inMemory: true)
+}

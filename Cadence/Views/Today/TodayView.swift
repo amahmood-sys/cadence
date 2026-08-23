@@ -46,18 +46,18 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 28) {
-                    ForEach(preferences.visibleModules) { module in
-                        moduleView(module)
-                    }
-                }
-                .padding(Theme.gutter)
-                .padding(.bottom, 8)
+            VStack(spacing: 0) {
+                // Dial section at top
+                TimeDialView(now: Date(), calendar: .current)
+                    .padding(Theme.gutter)
+
+                Divider()
+                    .padding(.vertical, 12)
+
+                // Time gutter below
+                TimeGutterView(now: Date(), calendar: .current, calendarService: calendarService)
             }
             .background(Theme.canvas)
-            // Simultaneous so a tap on empty space dismisses the keyboard without
-            // swallowing taps meant for the rows and buttons inside.
             .dismissKeyboardOnTap()
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(greeting)
