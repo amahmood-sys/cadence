@@ -25,36 +25,48 @@ struct ReflectView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    DailyQuoteCard(quote: QuoteLibrary.daily()) { showQuotes = true }
-
-                    HStack(alignment: .top, spacing: 12) {
-                        sessionCard(.morning)
-                        sessionCard(.evening)
+                    // Header with date and history link
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(dateHeader)
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        NavigationLink {
+                            ReflectionHistoryView()
+                        } label: {
+                            Text("HISTORY")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .tracking(0.8)
+                                .foregroundStyle(Theme.accent)
+                        }
                     }
 
-                    if eveningDone { readback }
+                    // Quote section - serif 26, prominent
+                    let quote = QuoteLibrary.daily()
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(quote.text)
+                            .font(.system(size: 26, weight: .regular, design: .default))
+                            .foregroundStyle(.primary)
+                            .lineSpacing(2)
+                        Text(quote.author.uppercased())
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .tracking(1.4)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    // Session rows - hairline separated with status dots
+                    sessionRows
+
+                    // Derived block and analysis
+                    if eveningDone { analysisSection }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
+                .padding(.horizontal, 22)
+                .padding(.top, 16)
                 .padding(.bottom, 40)
             }
             .background(Theme.canvas)
-            .navigationTitle("Reflect")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showQuotes = true } label: {
-                        Label("Quotes", systemImage: "quote.opening")
-                    }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    NavigationLink {
-                        ReflectionHistoryView()
-                    } label: {
-                        Label("History", systemImage: "clock.arrow.circlepath")
-                    }
-                }
-                ToolbarItem(placement: .primaryAction) { SettingsButton() }
-            }
         }
         .sheet(isPresented: $showQuotes) { QuotesView() }
         .sheet(item: $editing) { reflection in
@@ -65,91 +77,99 @@ struct ReflectView: View {
         .sheet(item: $viewing) { ReflectionDetailView(reflection: $0) }
     }
 
-    // MARK: - Session cards
-
-    private func sessionCard(_ kind: ReflectionKind) -> some View {
-        let entry = today(kind)
-        let done = entry?.hasContent == true
-
-        return Button {
-            if done, let entry {
-                viewing = entry
-            } else {
-                editing = entry ?? make(kind)
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: kind.symbol)
-                        .font(.caption)
-                    Text(kind.title)
-                        .font(.caption)
-                        .fontWeight(.medium)
-                }
-                .foregroundStyle(.secondary)
-
-                Text(done ? "All set." : kind.invitation)
-                    .font(.headline)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(.primary)
-
-                if done, let entry {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(entry.summaryChips.prefix(2), id: \.self) { chip in
-                            Text(chip)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .background(Theme.canvas, in: Capsule())
-                        }
-                        if entry.summaryChips.count > 2 {
-                            Text("+\(entry.summaryChips.count - 2) more")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                } else {
-                    Text("Begin")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Theme.canvas, in: Capsule())
-                }
-
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
-            .padding(16)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardCorner, style: .continuous))
-        }
-        .buttonStyle(.plain)
+    private var dateHeader: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE d MMM · h:mm a"
+        return formatter.string(from: Date()).uppercased()
     }
 
-    // MARK: - Read-back
+    private var sessionRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach([ReflectionKind.morning, ReflectionKind.evening], id: \.self) { kind in
+                let entry = today(kind)
+                let done = entry?.hasContent == true
+                Button(action: {
+                    if done, let entry {
+                        viewing = entry
+                    } else {
+                        editing = entry ?? make(kind)
+                    }
+                }) {
+                    HStack(alignment: .center, spacing: 10) {
+                        Circle()
+                            .fill(done ? Theme.moss : Color.clear)
+                            .stroke(done ? Color.clear : Theme.moss, lineWidth: done ? 0 : 1.5)
+                            .frame(width: 8, height: 8)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(kind.title)
+                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.primary)
+                            Text(done ? entry?.summaryChips.first ?? "Done" : kind.invitation)
+                                .font(.system(size: 13, weight: .regular, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        if done {
+                            Text("DONE")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .tracking(0.8)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 20, height: 20)
+                        }
+                    }
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+
+                if kind == .morning {
+                    Divider()
+                        .overlay(Color.primary.opacity(0.08))
+                }
+            }
+        }
+    }
 
     @ViewBuilder
-    private var readback: some View {
+    private var analysisSection: some View {
         if let entry = today(.evening) {
             VStack(alignment: .leading, spacing: 14) {
+                // Derived block
+                HStack(alignment: .center, spacing: 8) {
+                    Circle()
+                        .fill(Theme.moss)
+                        .frame(width: 6, height: 6)
+                    Text("COUNTED ON THIS DEVICE")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.moss)
+                }
+
+                // Analysis sections
                 if entry.hasAnalysis {
-                    section("Today's snapshot", entry.snapshotText, symbol: "sun.horizon")
-                    section("What went well", entry.wentWellText, symbol: "hand.thumbsup")
-                    section("What we learned", entry.learnedText, symbol: "lightbulb")
-                    section("Tomorrow", entry.tomorrowText, symbol: "arrow.forward")
+                    section("Today's snapshot", entry.snapshotText)
+                    section("What went well", entry.wentWellText)
+                    section("What we learned", entry.learnedText)
+                    section("Tomorrow", entry.tomorrowText)
 
                     if entry.analysisWasLocal {
                         Text("Written on device. Add an API key in Settings for a fuller read.")
-                            .font(.caption)
+                            .font(.system(size: 12, weight: .regular, design: .rounded))
                             .foregroundStyle(.tertiary)
                     }
                 }
 
                 if let analysisError {
                     Text(analysisError)
-                        .font(.footnote)
+                        .font(.system(size: 13, weight: .regular, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
 
@@ -175,20 +195,20 @@ struct ReflectView: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ body: String, symbol: String) -> some View {
+    private func section(_ title: String, _ body: String) -> some View {
         if !body.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(title, systemImage: symbol)
-                    .font(.footnote)
-                    .fontWeight(.semibold)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(0.8)
                     .foregroundStyle(.secondary)
                 Text(body)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 15, weight: .regular, design: .default))
+                    .lineSpacing(1)
+                    .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .card()
         }
     }
 
@@ -211,8 +231,6 @@ struct ReflectView: View {
 
             let summary = DaySummary.build(from: tasks, on: Date())
             let profile = ProductivityProfile.build(from: tasks)
-            // Computed here, on device, from the full archive. Only these short derived
-            // statements are eligible to be sent — never the entries they came from.
             let trends = ReflectionTrends.build(
                 reflections: reflections.filter(\.hasContent),
                 tasks: tasks,

@@ -5,7 +5,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query private var preferences: [Preferences]
-    @State private var selection: Destination = .today
+    @State private var selection: Destination = .day
     @State private var calendarService = CalendarService()
     @State private var sync = SyncService()
     @State private var undo = UndoCenter()
@@ -19,16 +19,13 @@ struct RootView: View {
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     enum Destination: Hashable {
-        case today, plan, focus, reflect
+        case day, focus, reflect
     }
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab("Today", systemImage: "sun.max", value: Destination.today) {
+            Tab("Day", systemImage: "sun.max", value: Destination.day) {
                 TodayView()
-            }
-            Tab("Plan", systemImage: "calendar", value: Destination.plan) {
-                PlanView()
             }
             Tab("Focus", systemImage: "timer", value: Destination.focus) {
                 FocusHomeView()

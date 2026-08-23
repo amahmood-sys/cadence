@@ -41,65 +41,85 @@ struct FocusSessionView: View {
     // MARK: - Planning
 
     private var planningView: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("FOCUS")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
                 Text(task.title)
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                Text(task.estimate.map { "\(Format.duration(minutes: $0)) estimated" } ?? "No duration set")
+                    .font(.system(size: 31, weight: .semibold, design: .default))
+                Text("\(Format.duration(minutes: task.estimate ?? 0)) estimated · \(task.category.label)")
+                    .font(.system(size: 14, weight: .regular, design: .rounded))
                     .foregroundStyle(.secondary)
             }
+            .padding(.bottom, 8)
 
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHeading(text: "Focus structure")
-                Picker("Structure", selection: $structure) {
-                    ForEach(FocusStructure.allCases) { option in
-                        Text(option.label).tag(option)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("STRUCTURE")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    ForEach(FocusStructure.allCases, id: \.self) { opt in
+                        Button(action: { structure = opt }) {
+                            Text(opt.label)
+                                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                .foregroundStyle(structure == opt ? .white : .primary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(structure == opt ? Theme.slate : Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
                 .onChange(of: structure) { _, newValue in
                     draftPlan = FocusPlanner.plan(totalMinutes: planningMinutes, structure: newValue)
                 }
             }
 
             if let draftPlan {
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionHeading(text: "Proposed plan")
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(draftPlan.phases.enumerated()), id: \.element.id) { index, phase in
-                            HStack {
-                                Text("\(index + 1)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                                    .frame(width: 20, alignment: .leading)
-                                Text(phase.kind.label)
-                                    .foregroundStyle(phase.kind.isBreak ? .secondary : .primary)
-                                Spacer()
-                                Text("\(phase.minutes) min")
-                                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 0) {
+                        ForEach(draftPlan.phases, id: \.id) { phase in
+                            VStack {
+                                Text(String(format: "%02d", phase.minutes))
+                                    .font(.system(size: 9.5, weight: .regular, design: .monospaced))
+                                    .foregroundStyle(.white)
                             }
-                            .font(.subheadline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(phase.kind == .focus ? Theme.accent : Color.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
                         }
                     }
-                    .card()
+                    .frame(height: 44)
+                    let startTime = Date().addingTimeInterval(TimeInterval(5 * 60))
+                    let endTime = startTime.addingTimeInterval(TimeInterval(planningMinutes * 60))
+                    Text("\(Format.clock(startTime)) START · \(Format.clock(endTime)) END")
+                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                        .foregroundStyle(.secondary)
                 }
             }
 
             Spacer()
 
-            Button("Start") {
+            Button(action: {
                 guard let draftPlan else { return }
                 session.start(task: task, plan: draftPlan, context: context)
+            }) {
+                Text("Start \(Format.duration(minutes: planningMinutes))")
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(Theme.slate, in: Capsule())
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .frame(maxWidth: .infinity)
 
             Button("Not now") { dismiss() }
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
         }
-        .padding(Theme.gutter)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 16)
     }
 
     // MARK: - Running
@@ -120,68 +140,118 @@ struct FocusSessionView: View {
         let phase = session.currentPhase
         let total = max(1, (phase?.minutes ?? 1) * 60)
         let remaining = session.secondsRemaining
+        let progress = Double(total - remaining) / Double(total)
 
-        return VStack(spacing: 34) {
+        return VStack(spacing: 24) {
             HStack {
-                // Closing leaves the session running; the pill on the tab bar brings it back.
                 Button {
                     dismiss()
                 } label: {
-                    Label("Close", systemImage: "chevron.down")
-                        .labelStyle(.iconOnly)
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                        .padding(10)
-                        .background(Theme.surface, in: Circle())
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .frame(width: 38, height: 38)
+                        .background(.white.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
                 Spacer()
-            }
-            .padding(.top, 8)
-
-            Spacer()
-
-            Text(task.title.uppercased())
-                .font(.caption)
-                .kerning(1.2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Text(Format.timer(remaining))
-                .font(.system(size: 72, weight: .thin, design: .rounded))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-
-            ProgressView(value: Double(total - remaining), total: Double(total))
-                .tint(phase?.kind.isBreak == true ? .secondary : Theme.accent)
-                .padding(.horizontal, 40)
-
-            Text(session.isPaused ? "Paused" : session.phaseLabel)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-            if phase?.kind.isBreak == true, !session.isPaused {
-                Text("Step away from the screen.")
-                    .font(.footnote)
-                    .foregroundStyle(.tertiary)
-            }
-
-            Spacer()
-
-            HStack(spacing: 32) {
-                Button(session.isPaused ? "Resume" : "Pause") {
-                    session.isPaused ? session.resume() : session.pause()
+                if let plan = session.plan {
+                    let focusPhases = plan.phases.filter { $0.kind == .focus }
+                    let currentFocusIndex = plan.phases[0...session.phaseIndex].filter { $0.kind == .focus }.count
+                    Text("BLOCK \(currentFocusIndex) OF \(focusPhases.count) · \(durationLabel(phase?.minutes ?? 0))")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .tracking(0.8)
+                        .foregroundStyle(.white.opacity(0.6))
                 }
-                .buttonStyle(.bordered)
-
-                Button("Finish early") { session.finishEarly() }
-                    .buttonStyle(.bordered)
-                    .tint(.secondary)
             }
+            .padding(.top, 20)
+            .padding(.horizontal, 20)
+
+            Spacer()
+
+            VStack(spacing: 32) {
+                Text(task.title)
+                    .font(.system(size: 24, weight: .semibold, design: .default))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+
+                ZStack {
+                    Circle()
+                        .stroke(.white.opacity(0.08), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: progress)
+                        .stroke(phase?.kind.isBreak == true ? Theme.moss : Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.snappy, value: progress)
+
+                    VStack(spacing: 4) {
+                        Text(Format.timer(remaining))
+                            .font(.system(size: 64, weight: .thin, design: .monospaced))
+                            .tracking(-1.2)
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text(phase?.kind.isBreak == true ? "BREAK" : "FOCUS")
+                            .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                            .tracking(1)
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                }
+                .frame(width: 288, height: 288)
+
+                if let plan = session.plan {
+                    HStack(spacing: 8) {
+                        ForEach(Array(plan.phases.enumerated()), id: \.element.id) { index, _ in
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(index <= session.phaseIndex ? Theme.accent : Theme.accent.opacity(0.2))
+                                .frame(height: 4)
+                        }
+                    }
+                    .frame(height: 4)
+                    .padding(.horizontal, 20)
+                }
+            }
+
+            Spacer()
+
+            HStack(spacing: 12) {
+                Button(action: {
+                    session.isPaused ? session.resume() : session.pause()
+                }) {
+                    Text(session.isPaused ? "Resume" : "Pause")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 54)
+                        .background(.white.opacity(0.1), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                }
+
+                Button(action: { session.finishEarly() }) {
+                    Text("Finish early")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 54)
+                        .background(.white.opacity(0.1), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                }
+            }
+            .padding(.horizontal, 20)
             .padding(.bottom, 40)
         }
-        .padding(Theme.gutter)
+        .background(Color(red: 0.078, green: 0.086, blue: 0.102)).ignoresSafeArea()
         .animation(.snappy, value: remaining)
+    }
+
+    private func durationLabel(_ minutes: Int) -> String {
+        if minutes < 60 {
+            return "\(minutes)m"
+        } else {
+            let hours = minutes / 60
+            let mins = minutes % 60
+            return mins == 0 ? "\(hours)h" : "\(hours)h \(mins)m"
+        }
     }
 
     // MARK: - Finished

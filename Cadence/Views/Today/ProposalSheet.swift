@@ -18,76 +18,88 @@ struct ProposalSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    understanding
+                VStack(alignment: .leading, spacing: 20) {
+                    // Header with mono "BEFORE I ADD THIS"
+                    HStack(alignment: .center) {
+                        Button("Discard", role: .destructive, action: onReject)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.red)
+                        Spacer()
+                        Text("BEFORE I ADD THIS")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Color.clear.frame(width: 60)
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 20)
+
+                    // Input echo
+                    Text("YOU TYPED \"\(proposal.title.uppercased())\"")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .tracking(0.8)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 22)
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        // Title field
+                        TextField("Task", text: $proposal.title, axis: .vertical)
+                            .font(.system(size: 29, weight: .semibold, design: .default))
+                            .textFieldStyle(.plain)
+
+                        // Chips
+                        FlowLayout(spacing: 8) {
+                            durationChip
+                            importanceChip
+                            categoryChip
+                        }
+
+                        // Deadline and notes
+                        if let deadline = proposal.parsed.deadline {
+                            Label("Due \(Format.relativeDay(deadline))", systemImage: "calendar.badge.exclamationmark")
+                                .font(.system(size: 13, weight: .regular, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if let note = proposal.estimateNote {
+                            HStack(alignment: .center, spacing: 8) {
+                                Circle().fill(Theme.moss).frame(width: 6, height: 6)
+                                Text(note)
+                                    .font(.system(size: 13, weight: .regular, design: .rounded))
+                                    .foregroundStyle(Theme.moss)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 22)
+
                     if let failure = proposal.aiFailure {
                         Label(failure, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
+                            .font(.system(size: 13, weight: .regular, design: .rounded))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .card()
+                            .padding(.horizontal, 22)
                     }
+
                     if let clarification = proposal.parsed.clarification {
                         clarificationNote(clarification)
                     }
                     if let recurrence = proposal.parsed.detectedRecurrence {
                         recurrenceNote(recurrence)
                     }
+
                     notesField
                     slots
                 }
-                .padding(Theme.gutter)
+                .padding(.vertical, 16)
             }
             .background(Theme.canvas)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Before I add this")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Discard", role: .destructive, action: onReject)
-                }
-            }
             .safeAreaInset(edge: .bottom) { approveBar }
         }
         .presentationDetents([.medium, .large])
     }
 
-    private var understanding: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            TextField("Task", text: $proposal.title, axis: .vertical)
-                .font(.title2)
-                .fontWeight(.semibold)
-                .textFieldStyle(.plain)
-
-            // Wrapping, because three menus of varying width overflow a narrow phone.
-            FlowLayout(spacing: 8) {
-                durationChip
-                importanceChip
-                categoryChip
-            }
-
-            if let deadline = proposal.parsed.deadline {
-                Label("Due \(Format.relativeDay(deadline))", systemImage: "calendar.badge.exclamationmark")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let note = proposal.estimateNote {
-                Label(note, systemImage: "chart.line.uptrend.xyaxis")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Label(
-                proposal.parsed.source == .ai ? "Interpreted by AI" : "Interpreted on device",
-                systemImage: proposal.parsed.source == .ai ? "sparkles" : "iphone"
-            )
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
 
     // MARK: - Tappable values
 
@@ -163,16 +175,19 @@ struct ProposalSheet: View {
 
     /// Carries a chevron so it reads as something you can change, not a static badge.
     private func chipLabel(_ text: String, system: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: system).font(.caption)
-            Text(text).font(.subheadline)
+        HStack(spacing: 6) {
+            Image(systemName: system)
+                .font(.system(size: 11, weight: .semibold))
+            Text(text)
+                .font(.system(size: 12.5, weight: .regular, design: .rounded))
             Image(systemName: "chevron.down")
-                .font(.caption2)
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(Theme.canvas, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.15), lineWidth: 1))
         .foregroundStyle(.primary)
     }
 
@@ -180,16 +195,22 @@ struct ProposalSheet: View {
 
     private var notesField: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(text: "Notes")
+            Text("NOTES")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 22)
             TextField(
                 "What does this involve?",
                 text: $proposal.notes,
                 axis: .vertical
             )
             .textFieldStyle(.plain)
+            .font(.system(size: 14, weight: .regular, design: .rounded))
             .lineLimit(2...6)
             .padding(14)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 22)
         }
     }
 
@@ -198,14 +219,14 @@ struct ProposalSheet: View {
     private func clarificationNote(_ clarification: ParsedTask.Clarification) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(clarification.question)
-                .font(.subheadline)
-                .fontWeight(.medium)
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(.primary)
             Text(clarification.reason)
-                .font(.footnote)
+                .font(.system(size: 12, weight: .regular, design: .rounded))
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .padding(.horizontal, 22)
     }
 
     private func recurrenceNote(_ recurrence: String) -> some View {
@@ -213,10 +234,10 @@ struct ProposalSheet: View {
             "Sounds like this repeats \(recurrence). This one is a single task — set up a repeat in the task itself.",
             systemImage: "repeat"
         )
-        .font(.footnote)
+        .font(.system(size: 12, weight: .regular, design: .rounded))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .padding(.horizontal, 22)
     }
 
     // MARK: - Times
@@ -224,25 +245,32 @@ struct ProposalSheet: View {
     @ViewBuilder
     private var slots: some View {
         if !proposal.hasDuration {
-            // Nothing to fit against the calendar without a length, so no times are offered.
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeading(text: "No time")
+                Text("NO TIME")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 22)
                 Text("Without a duration there is nothing to fit against your calendar. This will go on the list untimed — give it a duration if you want a time.")
-                    .font(.subheadline)
+                    .font(.system(size: 12, weight: .regular, design: .rounded))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .card()
+                    .padding(.horizontal, 22)
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeading(text: proposal.candidates.isEmpty ? "No opening found" : "Suggested time")
+                Text(proposal.candidates.isEmpty ? "NO OPENING FOUND" : "SUGGESTED TIME")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 22)
 
                 if proposal.candidates.isEmpty {
                     Text("Nothing free between your working hours. Pick your own time below, or add it without one.")
-                        .font(.subheadline)
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .card()
+                        .padding(.horizontal, 22)
                 } else {
                     ForEach(proposal.candidates) { candidate in
                         slotRow(candidate)
@@ -264,21 +292,23 @@ struct ProposalSheet: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: proposal.skipScheduling ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(proposal.skipScheduling ? Theme.accent : .secondary)
-                    .font(.title3)
+                    .font(.system(size: 18, weight: .semibold))
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("No time")
-                        .font(.headline)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
                     Text("Just add it to the list")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
-            .card()
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .padding(.horizontal, 22)
     }
 
     /// An escape hatch from the suggestions: any date, any time, however far ahead.
@@ -295,20 +325,23 @@ struct ProposalSheet: View {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: proposal.customStart != nil ? "largecircle.fill.circle" : "circle")
                         .foregroundStyle(proposal.customStart != nil ? Theme.accent : .secondary)
-                        .font(.title3)
+                        .font(.system(size: 18, weight: .semibold))
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Pick a time")
-                            .font(.headline)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(.primary)
                         Text("Any date, including further ahead")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .font(.system(size: 12, weight: .regular, design: .rounded))
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                 }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
+            .padding(.horizontal, 22)
 
             if proposal.customStart != nil {
                 DatePicker(
@@ -320,15 +353,16 @@ struct ProposalSheet: View {
                     displayedComponents: [.date, .hourAndMinute]
                 )
                 .datePickerStyle(.compact)
+                .padding(.horizontal, 22)
 
                 if let start = proposal.customStart {
                     Text("Ends \(Format.clock(start.addingTimeInterval(TimeInterval(proposal.durationMinutes * 60))))")
-                        .font(.caption)
+                        .font(.system(size: 12, weight: .regular, design: .monospaced))
                         .foregroundStyle(.secondary)
+                        .padding(.horizontal, 22)
                 }
             }
         }
-        .card()
     }
 
     /// Starts from the best suggestion if there is one, so the picker opens somewhere sensible
@@ -347,47 +381,52 @@ struct ProposalSheet: View {
 
         return Button {
             proposal.selectedCandidateID = candidate.id
-            // Choosing a suggestion drops any hand-picked time, so only one is ever active.
             proposal.customStart = nil
             proposal.skipScheduling = false
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(isSelected ? Theme.accent : .secondary)
-                    .font(.title3)
+                    .font(.system(size: 18, weight: .semibold))
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(candidate.range)
-                        .font(.headline)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
                     Text(Format.relativeDay(candidate.start))
-                        .font(.subheadline)
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
                         .foregroundStyle(.secondary)
                     ForEach(candidate.reasons, id: \.self) { reason in
                         Text(reason)
-                            .font(.caption)
+                            .font(.system(size: 11, weight: .regular, design: .rounded))
                             .foregroundStyle(.tertiary)
                     }
                 }
                 Spacer()
             }
-            .card()
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .padding(.horizontal, 22)
     }
 
     private var approveBar: some View {
         VStack(spacing: 0) {
             Divider()
+                .overlay(Color.primary.opacity(0.08))
             Button(action: onApprove) {
                 Text(proposal.hasSlot ? "Approve" : "Add without a time")
-                    .fontWeight(.semibold)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .frame(height: 56)
+                    .background(Theme.accent, in: Capsule())
             }
-            .buttonStyle(.borderedProminent)
-            .padding(Theme.gutter)
+            .padding(.horizontal, 22)
+            .padding(.top, 16)
+            .padding(.bottom, 44)
         }
-        .background(.bar)
+        .background(Theme.canvas)
     }
 }
