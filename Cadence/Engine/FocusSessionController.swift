@@ -117,6 +117,18 @@ final class FocusSessionController {
         complete()
     }
 
+    /// Called when a task is marked done somewhere other than the timer screen — a checkbox
+    /// on the Day tab, for instance. The session has no way to notice that on its own, so
+    /// whoever changes the task's status is responsible for telling it. Banks whatever focus
+    /// time was tracked so far and clears immediately, rather than leaving `finished` true and
+    /// waiting for a visit to the timer screen that may never come.
+    func discardIfTracking(_ task: TaskItem, context: ModelContext) {
+        guard self.task?.id == task.id, isActive else { return }
+        finishEarly()
+        commit(context: context)
+        clear()
+    }
+
     /// Writes the measured time back and clears the session.
     func commit(context: ModelContext) {
         guard let task else { return }

@@ -5,6 +5,7 @@ import SwiftUI
 @Observable
 final class Navigator {
     var showSettings = false
+    var showFocusScreen = false
 }
 
 /// This is a plain View, not a `ToolbarContent`. Toolbar content structs do not reliably

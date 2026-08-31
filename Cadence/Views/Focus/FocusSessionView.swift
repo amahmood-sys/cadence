@@ -142,7 +142,17 @@ struct FocusSessionView: View {
         let remaining = session.secondsRemaining
         let progress = Double(total - remaining) / Double(total)
 
-        return VStack(spacing: 24) {
+        // The background fills edge-to-edge on its own layer; the content stays inside the
+        // safe area so the header doesn't slide up under the status bar / Dynamic Island.
+        return ZStack {
+            Color(red: 0.078, green: 0.086, blue: 0.102).ignoresSafeArea()
+            runningLayout(phase: phase, remaining: remaining, progress: progress)
+        }
+        .animation(.snappy, value: remaining)
+    }
+
+    private func runningLayout(phase: FocusPhase?, remaining: Int, progress: Double) -> some View {
+        VStack(spacing: 24) {
             HStack {
                 Button {
                     dismiss()
@@ -240,8 +250,6 @@ struct FocusSessionView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 40)
         }
-        .background(Color(red: 0.078, green: 0.086, blue: 0.102)).ignoresSafeArea()
-        .animation(.snappy, value: remaining)
     }
 
     private func durationLabel(_ minutes: Int) -> String {
