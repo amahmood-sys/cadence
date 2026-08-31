@@ -4,17 +4,21 @@ A personal productivity app for iPhone and iPad. Capture a task in plain languag
 scheduled against your real calendar, run a focus session on it, and reflect on the day
 afterward — with an AI layer that assists at each step but never has the final say.
 
-SwiftUI + SwiftData, iOS 18+. No third-party dependencies.
+SwiftUI + SwiftData, iOS 27+. No third-party dependencies.
 
 ## What it does
 
 - **Capture** — type "gym tomorrow at 6" or "make an app tomorrow" and it becomes a task with
   a title, category, duration estimate, and (if you gave one) a time or deadline.
-- **Schedule** — a deterministic engine finds open slots against your actual calendar
-  (read-only EventKit access), scoring candidates by requested time, part of day, your own
-  historical completion rate by hour, deadline proximity, and importance.
+- **Schedule** — a deterministic engine finds open slots against your actual calendar (EventKit
+  reading is always read-only), scoring candidates by requested time, part of day, your own
+  historical completion rate by hour, deadline proximity, and importance. A cross-day Schedule
+  view lays tasks out across the week; turning on calendar sync in Settings mirrors scheduled
+  tasks into a dedicated "Cadence" calendar it creates for itself, never a personal or work one.
 - **Focus** — a multi-phase timer (work/break blocks) tied to a specific task, driven by a
   wall-clock deadline so it keeps counting correctly through app suspension.
+- **Goals** — long-term goals you track over time, linked to the tasks that move them forward.
+- **Habits** — recurring habits with a GitHub-style contribution grid showing your streak.
 - **Reflect** — a short morning/evening check-in that produces a four-part read-back of the
   day: what happened, what went well, what it suggests, and one concrete step for tomorrow.
 - **Sync** — tasks and reflections sync across devices through a JSON file in iCloud Drive
@@ -26,14 +30,16 @@ SwiftUI + SwiftData, iOS 18+. No third-party dependencies.
 
 **The AI proposes; deterministic code decides; the user approves.** Concretely:
 
-- When you type a task, an on-device parser always runs first, so capture works with no API
-  key, no network, and no account. If a DeepSeek API key is configured, the same input is also
-  sent to `deepseek-chat` with a JSON-schema contract embedded in the prompt, asking it to
-  extract title, date, time, duration, category, importance, and a confidence score. The model
-  never picks an actual time slot — every field it returns is re-validated (duration clamped
-  to a sane range, dates bounded to a real horizon, invalid enums discarded) before it can
-  overwrite what the local parser already produced. Any AI failure surfaces as a message in
-  the UI and falls back to the local parse; it never fails silently.
+- Task capture and interpretation run through three tiers, tried in order: Apple's on-device
+  model first (free, private, no key, no network — works on eligible hardware with Apple
+  Intelligence on), then a configured DeepSeek key (`deepseek-chat`, for older hardware or as
+  an alternative), then `LocalTaskParser` alone, a full deterministic offline fallback. Every
+  tier is asked to extract the same fields — title, date, time, duration, category, importance,
+  confidence — under a JSON-schema contract. The model never picks an actual time slot — every
+  field any AI tier returns is re-validated (duration clamped to a sane range, dates bounded to
+  a real horizon, invalid enums discarded) before it can overwrite what the local parser already
+  produced. Any AI failure surfaces as a message in the UI and falls back down the tiers; it
+  never fails silently.
 - For reflections, a `DaySummary` (planned/completed/skipped counts, estimate-vs-actual,
   completion rate by time of day) is computed entirely on device from your task history.
   Longitudinal patterns — weekly completion trend, recurring themes like "mentioned tiredness
@@ -47,20 +53,25 @@ SwiftUI + SwiftData, iOS 18+. No third-party dependencies.
 ## Structure
 
 ```
-Models/        SwiftData models — TaskItem, Reflection, FocusSessionRecord, Preferences
-AI/            DeepSeek client, on-device NL parser, interpreters (all AI output re-validated)
+Models/        SwiftData models — TaskItem, Goal, Habit, CheckIn, Reflection,
+                FocusSessionRecord, Preferences
+AI/            On-device model, DeepSeek client, on-device NL parser, interpreters
+                (all AI output re-validated)
 Engine/        Pure logic — scheduling, priority, focus plans, trends, session state
-Integrations/  EventKit (read-only), notifications, widget bridge, iCloud file sync
-Views/         One folder per tab (Today, Plan, Focus, Reflect) plus Settings
+Integrations/  EventKit (read-only, plus opt-in write-sync to a dedicated Cadence
+                calendar), notifications, widget bridge, iCloud file sync
+Views/         One folder per tab (Day, Schedule, Goals, Habits, Reflect) plus Settings
 CadenceWidgets/ WidgetKit extension sharing models via an App Group
 Shared/        Code synchronised into both the app and widget targets
 ```
 
 ## Building
 
-Open `Cadence.xcodeproj` in Xcode 16+, select the `Cadence` scheme, and run on a simulator or
-device running iOS 18+. The widget extension target is `CadenceWidgets`. There are no external
-dependencies to fetch.
+Open `Cadence.xcodeproj` in Xcode 27 (currently only available as a beta), select the
+`Cadence` scheme, and run on a simulator or device running iOS 27+. The widget extension
+target is `CadenceWidgets`. There are no external dependencies to fetch.
 
-AI-assisted capture and reflection require a DeepSeek API key, added in Settings → stored in
-the Keychain, never in `UserDefaults` or the database. Everything else works with no key at all.
+AI-assisted capture and reflection work out of the box on eligible hardware via Apple's
+on-device model, no key or network required. A DeepSeek API key, added in Settings and stored
+in the Keychain (never in `UserDefaults` or the database), is optional — it's used on older
+hardware or as an alternative to the on-device model. Everything else works with no key at all.

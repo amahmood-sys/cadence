@@ -13,10 +13,10 @@ struct SettingsView: View {
     @State private var apiKey = ""
     @State private var keySaved = false
 
-    // TODO: point this at the permanent, self-hosted URL before submitting — this needs to be
-    // the exact same address entered as the Privacy Policy URL in App Store Connect (5.1.1(i)
-    // requires both, and requires them to match).
-    static let privacyPolicyURL = URL(string: "https://example.com/cadence-privacy")!
+    // This needs to be the exact same address entered as the Privacy Policy URL in App Store
+    // Connect (5.1.1(i) requires both, and requires them to match). Served from docs/ on the
+    // repo's default branch via GitHub Pages.
+    static let privacyPolicyURL = URL(string: "https://amahmood-sys.github.io/cadence/")!
     @State private var showReminderComposer = false
 
     var body: some View {
