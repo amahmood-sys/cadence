@@ -30,10 +30,21 @@ final class Preferences {
     var aiEnabled: Bool = true
     var shareReflectionsWithAI: Bool = false
     var calendarEnabled: Bool = true
+    /// Off by default — writing events into a person's calendar is a bigger step than reading
+    /// it for conflicts, so this starts opt-in rather than silently on.
+    var calendarSyncEnabled: Bool = false
     var notificationsEnabled: Bool = true
     var reflectionPromptEnabled: Bool = true
     /// Minutes from midnight for the evening reflection nudge.
     var reflectionPromptMinutes: Int = 21 * 60
+    /// A quote at an unpredictable moment reads as a genuine nudge; a quote at 9:00 sharp every
+    /// day reads as an alarm. The window bounds it to waking hours.
+    var randomQuoteNotificationsEnabled: Bool = false
+    var randomQuoteWindowStartMinutes: Int = 9 * 60
+    var randomQuoteWindowEndMinutes: Int = 21 * 60
+    var dailyMotivationEnabled: Bool = false
+    /// Minutes from midnight for the daily motivational quote.
+    var dailyMotivationMinutes: Int = 8 * 60
     var dashboardModuleOrder: [String] = DashboardModule.allCases.map(\.rawValue)
     var hiddenModules: [String] = []
 

@@ -270,7 +270,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -323,7 +323,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -347,8 +347,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cadence;
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Cadence reads your calendar so it can suggest task times that do not collide with your existing events. It never modifies your calendar.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Cadence reads your calendar so it can suggest task times that do not collide with your existing events. It never modifies your calendar.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Cadence reads your calendar to suggest task times that do not collide with your existing events. If you turn on calendar sync, it also creates a separate Cadence calendar and adds events there for tasks you schedule.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Cadence reads your calendar to suggest task times that do not collide with your existing events. If you turn on calendar sync, it also creates a separate Cadence calendar and adds events there for tasks you schedule.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -380,8 +380,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cadence;
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Cadence reads your calendar so it can suggest task times that do not collide with your existing events. It never modifies your calendar.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Cadence reads your calendar so it can suggest task times that do not collide with your existing events. It never modifies your calendar.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Cadence reads your calendar to suggest task times that do not collide with your existing events. If you turn on calendar sync, it also creates a separate Cadence calendar and adds events there for tasks you schedule.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Cadence reads your calendar to suggest task times that do not collide with your existing events. If you turn on calendar sync, it also creates a separate Cadence calendar and adds events there for tasks you schedule.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -411,7 +411,7 @@
 				INFOPLIST_FILE = "CadenceWidgets-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Cadence;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -441,7 +441,7 @@
 				INFOPLIST_FILE = "CadenceWidgets-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Cadence;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
