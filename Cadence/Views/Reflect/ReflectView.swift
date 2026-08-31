@@ -259,7 +259,7 @@ struct ReflectView: View {
             Spacer()
             statItem(value: "\(trends.reflectionCount)", label: "ENTRIES")
             Spacer()
-            statItem(value: driftLabel, label: "ESTIMATE DRIFT")
+            driftStatItem
         }
     }
 
@@ -269,6 +269,20 @@ struct ReflectView: View {
                 .font(.system(size: 18, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
             Text(label)
+                .font(.system(size: 11.5, weight: .regular, design: .monospaced))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Styled separately from `statItem` because an em-dash placeholder in the same bold/primary
+    /// treatment as a real percentage reads as a rendering glitch, not an intentional empty state.
+    private var driftStatItem: some View {
+        let isPlaceholder = driftLabel == "—"
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(driftLabel)
+                .font(.system(size: isPlaceholder ? 15 : 18, weight: isPlaceholder ? .regular : .bold, design: .rounded))
+                .foregroundStyle(isPlaceholder ? .tertiary : .primary)
+            Text("ESTIMATE DRIFT")
                 .font(.system(size: 11.5, weight: .regular, design: .monospaced))
                 .foregroundStyle(.secondary)
         }
@@ -333,8 +347,11 @@ struct ReflectView: View {
                 profile: profile
             )
 
-            let key = preferences.aiEnabled && preferences.shareReflectionsWithAI ? APIKeyStore.load() : ""
-            let analyzer = ReflectionAnalyzer(client: key.isEmpty ? nil : AIClient(apiKey: key))
+            // The reflection-sharing toggle governs any model seeing today's journal text at
+            // all, on-device or not — not just whether it crosses the network.
+            let sharingAllowed = preferences.aiEnabled && preferences.shareReflectionsWithAI
+            let key = sharingAllowed ? APIKeyStore.load() : ""
+            let analyzer = ReflectionAnalyzer(client: key.isEmpty ? nil : AIClient(apiKey: key), aiEnabled: sharingAllowed)
 
             let result = await analyzer.analyze(
                 reflection: reflection,
