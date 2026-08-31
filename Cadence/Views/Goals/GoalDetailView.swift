@@ -12,8 +12,8 @@ struct GoalDetailView: View {
     @State private var showEditor = false
     @State private var showDeleteConfirmation = false
 
-    private var openTasks: [TaskItem] { goal.tasks.filter { $0.status.isOpen } }
-    private var doneTasks: [TaskItem] { goal.tasks.filter { !$0.status.isOpen } }
+    private var openTasks: [TaskItem] { goal.tasksList.filter { $0.status.isOpen } }
+    private var doneTasks: [TaskItem] { goal.tasksList.filter { !$0.status.isOpen } }
 
     var body: some View {
         NavigationStack {
@@ -27,7 +27,7 @@ struct GoalDetailView: View {
                     if !doneTasks.isEmpty {
                         taskSection(title: "Done", tasks: doneTasks)
                     }
-                    if goal.tasks.isEmpty {
+                    if goal.tasksList.isEmpty {
                         Text("No tasks linked yet. Attach this goal from a task's detail screen or when you're creating a new one.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -99,9 +99,9 @@ struct GoalDetailView: View {
             }
             GoalProgressBar(progress: goal.progress)
                 .frame(height: 10)
-            Text(goal.tasks.isEmpty
+            Text(goal.tasksList.isEmpty
                  ? "Nothing linked yet"
-                 : "\(doneTasks.count) of \(goal.tasks.count) linked \(goal.tasks.count == 1 ? "task" : "tasks") done")
+                 : "\(doneTasks.count) of \(goal.tasksList.count) linked \(goal.tasksList.count == 1 ? "task" : "tasks") done")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -165,7 +165,7 @@ struct GoalDetailView: View {
                 deleteGoal()
             }
         } message: {
-            Text(goal.tasks.isEmpty
+            Text(goal.tasksList.isEmpty
                  ? "This can't be undone."
                  : "Linked tasks stay — they just won't be attached to a goal anymore. This can't be undone.")
         }

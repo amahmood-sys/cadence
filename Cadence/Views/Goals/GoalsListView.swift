@@ -110,7 +110,7 @@ struct GoalsListView: View {
 
             GoalProgressBar(progress: goal.progress)
 
-            Text(goal.tasks.isEmpty ? "No tasks linked yet" : "\(Int((goal.progress * 100).rounded()))% of \(goal.tasks.count) linked \(goal.tasks.count == 1 ? "task" : "tasks")")
+            Text(goal.tasksList.isEmpty ? "No tasks linked yet" : "\(Int((goal.progress * 100).rounded()))% of \(goal.tasksList.count) linked \(goal.tasksList.count == 1 ? "task" : "tasks")")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

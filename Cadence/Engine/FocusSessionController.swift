@@ -135,7 +135,7 @@ final class FocusSessionController {
         record?.endedAt = Date()
         record?.elapsedMinutes = max(1, focusedSeconds / 60)
         record?.completed = finished
-        task.actualMinutes = task.focusSessions.reduce(0) { $0 + $1.elapsedMinutes }
+        task.actualMinutes = task.focusSessionsList.reduce(0) { $0 + $1.elapsedMinutes }
         try? context.save()
         WidgetBridge.refresh(context: context)
     }

@@ -118,7 +118,9 @@ final class TaskItem {
     var postponedCount: Int = 0
 
     @Relationship(deleteRule: .cascade, inverse: \FocusSessionRecord.task)
-    var focusSessions: [FocusSessionRecord] = []
+    var focusSessions: [FocusSessionRecord]? = []
+    /// CloudKit requires relationship properties to be optional; everything else reads this.
+    var focusSessionsList: [FocusSessionRecord] { focusSessions ?? [] }
 
     /// The inverse and delete rule live on `Goal.tasks` — deleting a goal un-links its tasks
     /// rather than deleting them, since the work they represent doesn't stop being real.
@@ -198,7 +200,7 @@ final class TaskItem {
     func complete(at date: Date = Date()) {
         status = .completed
         completedAt = date
-        let logged = focusSessions.reduce(0) { $0 + $1.elapsedMinutes }
+        let logged = focusSessionsList.reduce(0) { $0 + $1.elapsedMinutes }
         if logged > 0 {
             actualMinutes = logged
         } else if let startedAt {

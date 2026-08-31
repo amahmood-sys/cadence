@@ -51,7 +51,9 @@ final class Goal {
     /// Delete rule lives here, not on `TaskItem.goal` — deleting a goal un-links its tasks
     /// rather than deleting them, since the work they represent doesn't stop being real.
     @Relationship(deleteRule: .nullify, inverse: \TaskItem.goal)
-    var tasks: [TaskItem] = []
+    var tasks: [TaskItem]? = []
+    /// CloudKit requires relationship properties to be optional; everything else reads this.
+    var tasksList: [TaskItem] { tasks ?? [] }
 
     init(
         title: String,
@@ -78,6 +80,7 @@ final class Goal {
     /// Fraction of linked tasks completed, 0 when there's nothing linked yet — never invented,
     /// same as the reflection layer never invents a pattern from thin data.
     var progress: Double {
+        let tasks = tasksList
         guard !tasks.isEmpty else { return 0 }
         return Double(tasks.filter { $0.status == .completed }.count) / Double(tasks.count)
     }

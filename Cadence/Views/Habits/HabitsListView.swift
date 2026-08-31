@@ -108,12 +108,12 @@ struct HabitsListView: View {
 
     private func isCheckedToday(_ habit: Habit) -> Bool {
         let today = calendar.startOfDay(for: Date())
-        return habit.checkIns.contains { calendar.isDate($0.date, inSameDayAs: today) }
+        return habit.checkInsList.contains { calendar.isDate($0.date, inSameDayAs: today) }
     }
 
     private func toggleToday(_ habit: Habit) {
         let today = calendar.startOfDay(for: Date())
-        if let existing = habit.checkIns.first(where: { calendar.isDate($0.date, inSameDayAs: today) }) {
+        if let existing = habit.checkInsList.first(where: { calendar.isDate($0.date, inSameDayAs: today) }) {
             context.delete(existing)
         } else {
             let checkIn = CheckIn(date: today)
@@ -134,7 +134,7 @@ private struct MiniHabitStrip: View {
     private let weeks = 10
 
     private var checkInsByDay: [Date: CheckIn] {
-        Dictionary(uniqueKeysWithValues: habit.checkIns.map { (calendar.startOfDay(for: $0.date), $0) })
+        Dictionary(uniqueKeysWithValues: habit.checkInsList.map { (calendar.startOfDay(for: $0.date), $0) })
     }
 
     private var maxValue: Double {
