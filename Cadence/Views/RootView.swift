@@ -9,7 +9,6 @@ struct RootView: View {
     @Query private var reminderRules: [ReminderRule]
     @State private var selection: Destination = .day
     @State private var calendarService = CalendarService()
-    @State private var sync = SyncService()
     @State private var undo = UndoCenter()
     @State private var focus = FocusSessionController()
     @State private var navigator = Navigator()
@@ -41,6 +40,20 @@ struct RootView: View {
             }
             Tab("Reflect", systemImage: "moon.stars", value: Destination.reflect) {
                 ReflectView()
+            }
+        }
+        .overlay(alignment: .top) {
+            // Store creation failed and fell back to memory-only — nothing typed this launch
+            // will be saved. Surfaced, not swallowed, same rule this app applies everywhere else.
+            if AppContainer.didFallBackToMemory {
+                Label("Cadence couldn't open your saved data this launch — nothing will be saved until you restart the app.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .background(.red.opacity(0.9), in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
             }
         }
         // An overlay, not a safe-area inset — an inset here sits on top of the tab bar
@@ -97,7 +110,7 @@ struct RootView: View {
             set: { navigator.showSettings = $0 }
         )) {
             // Create the record on demand instead of showing an empty sheet if it's missing.
-            SettingsView(preferences: preferences.first ?? makePreferences(), sync: sync)
+            SettingsView(preferences: preferences.first ?? makePreferences())
         }
         .fullScreenCover(isPresented: Binding(
             get: { navigator.showFocusScreen },
@@ -112,7 +125,6 @@ struct RootView: View {
         // modifier never reaches the presented view — and a missing @Environment object is
         // a hard trap, not a warning.
         .environment(calendarService)
-        .environment(sync)
         .environment(undo)
         .environment(focus)
         .environment(navigator)
@@ -122,9 +134,6 @@ struct RootView: View {
             guard phase == .active else { return }
             focus.advanceIfNeeded()
             refillRandomReminders()
-            // Pull in whatever the other device wrote while this one was closed.
-            guard sync.isConfigured else { return }
-            sync.sync(context: context)
             WidgetBridge.refresh(context: context)
         }
         .task {
@@ -133,12 +142,11 @@ struct RootView: View {
             await calendarService.requestAccess()
             calendarService.refresh(from: Date())
             refillRandomReminders()
-            // scenePhase's onChange does not fire for the very first launch, so a cold
-            // start was never syncing until the app was backgrounded and foregrounded once.
-            if sync.isConfigured {
-                sync.sync(context: context)
-            }
+            // Sync used to run here too, gated on a manually-picked file — CloudKit mirrors
+            // in the background on its own now, no explicit trigger needed.
             WidgetBridge.refresh(context: context)
+            UserDefaults.standard.removeObject(forKey: "cadence.sync.bookmark")
+            UserDefaults.standard.removeObject(forKey: "cadence.sync.lastSynced")
         }
     }
 

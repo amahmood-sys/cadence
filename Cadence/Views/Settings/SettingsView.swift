@@ -6,7 +6,6 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(CalendarService.self) private var calendarService
     @Bindable var preferences: Preferences
-    let sync: SyncService
     @Query(sort: \ReminderRule.createdAt, order: .reverse) private var reminderRules: [ReminderRule]
     @Query private var tasks: [TaskItem]
 
@@ -112,11 +111,14 @@ struct SettingsView: View {
                     Text("Privacy")
                 } footer: {
                     Text("""
-                    Stored on this device only: tasks, focus sessions, reflections, habits and preferences.
+                    Stored on this device and synced through your private iCloud account: tasks, focus \
+                    sessions, reflections, habits and preferences — visible only to you, never to Cadence \
+                    or anyone else.
 
-                    Your reflection history never leaves this device. Trends across days — completion rates, \
-                    estimate accuracy, recurring themes — are counted here on the phone, and only those short \
-                    summaries are sent, never the entries they came from.
+                    Your reflection history never leaves this device except through that private sync. \
+                    Trends across days — completion rates, estimate accuracy, recurring themes — are \
+                    counted here on the phone, and only those short summaries are sent to the AI, never \
+                    the entries they came from.
 
                     Sent to DeepSeek when the AI layer is on: the text you type into quick capture, plus the \
                     current date. Today's journal entry is sent only while the switch above is on, and only \
@@ -131,7 +133,7 @@ struct SettingsView: View {
                     """)
                 }
 
-                SyncSection(sync: sync)
+                CloudSyncSection()
 
                 Section("Notifications") {
                     Toggle("Task reminders", isOn: $preferences.notificationsEnabled)
