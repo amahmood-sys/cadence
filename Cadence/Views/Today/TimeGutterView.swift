@@ -33,6 +33,9 @@ struct TimeGutterView: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 16)
         }
+        // Clears the floating FAB and tab bar, matching the 130pt clearance RootView already
+        // uses for its own floating overlays over the same chrome.
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 130) }
     }
 
     @ViewBuilder
@@ -219,8 +222,10 @@ struct TimeGutterView: View {
     }
 
     private func taskRow(_ task: TaskItem) -> GutterRow {
-        let nextUp = isNextUp(task)
         let done = task.status == .completed
+        // A completed task can still fall inside its own scheduled window; it should read as
+        // done, not as something still waiting to be started.
+        let nextUp = !done && isNextUp(task)
         return GutterRow(
             id: task.id,
             task: task,
@@ -292,7 +297,8 @@ struct TimeGutterView: View {
 
     private var untimedRows: [GutterRow] {
         untimedTasks.map { task in
-            GutterRow(
+            let done = task.status == .completed
+            return GutterRow(
                 id: task.id,
                 task: task,
                 title: task.title,
@@ -303,19 +309,32 @@ struct TimeGutterView: View {
                 backgroundColor: .clear,
                 isBold: false,
                 isNextUp: false,
-                isCompleted: false,
+                isCompleted: done,
                 isFreeSlot: false,
-                action: .checkbox(isCompleted: false, handler: { onToggleComplete(task) })
+                action: .checkbox(isCompleted: done, handler: { onToggleComplete(task) })
             )
         }
     }
 
     // MARK: - Data
 
+    /// Marking a task done should gray it out in place, not erase it — but only for the rest of
+    /// the day it was finished on. Without the `completedAt` scoping, a task completed weeks ago
+    /// would resurface in "carried over"/"unscheduled" forever, since those lists have no other
+    /// date boundary to age it out.
+    private func isVisibleDespiteCompletion(_ task: TaskItem) -> Bool {
+        guard task.status == .completed, let completedAt = task.completedAt else { return false }
+        return calendar.isDate(completedAt, inSameDayAs: now)
+    }
+
+    private func isShowable(_ task: TaskItem) -> Bool {
+        task.status != .cancelled && (task.status != .completed || isVisibleDespiteCompletion(task))
+    }
+
     private var carriedOverTasks: [TaskItem] {
         tasks.filter { task in
             guard let start = task.scheduledStart else { return false }
-            return start < calendar.startOfDay(for: now) && task.status != .completed && task.status != .cancelled
+            return start < calendar.startOfDay(for: now) && isShowable(task)
         }
     }
 
@@ -323,7 +342,7 @@ struct TimeGutterView: View {
         let startOfDay = calendar.startOfDay(for: now)
         return tasks.filter { task in
             guard let start = task.scheduledStart else { return false }
-            return calendar.isDate(start, inSameDayAs: startOfDay) && task.status != .completed && task.status != .cancelled
+            return calendar.isDate(start, inSameDayAs: startOfDay) && isShowable(task)
         }
     }
 
@@ -333,7 +352,7 @@ struct TimeGutterView: View {
 
     private var untimedTasks: [TaskItem] {
         tasks
-            .filter { $0.scheduledStart == nil && $0.status != .completed && $0.status != .cancelled }
+            .filter { $0.scheduledStart == nil && isShowable($0) }
             .sorted { $0.importance.rawValue > $1.importance.rawValue }
     }
 

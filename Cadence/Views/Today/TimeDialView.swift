@@ -48,8 +48,8 @@ struct TimeDialView: View {
             Circle()
                 .stroke(Color.primary.opacity(0.09), lineWidth: 12)
 
-            // Arcs for each segment
-            ForEach(Array(daySegments.enumerated()), id: \.offset) { idx, segment in
+            // Arcs for each segment — one per task, positioned at its actual scheduled time
+            ForEach(Array(taskSegments.enumerated()), id: \.offset) { idx, segment in
                 ArcSlice(
                     start: segment.startFraction,
                     length: segment.lengthFraction,
@@ -61,9 +61,9 @@ struct TimeDialView: View {
             // "Now" marker: 2pt line from radius 90 to 105, i.e. just outside the track
             nowMarker
 
-            // Center text: serif 38 remaining time + 12.5 "still booked"
+            // Center text: serif 38 booked time + 12.5 "still booked"
             VStack(spacing: 2) {
-                Text(Format.duration(minutes: remainingBookedMinutes))
+                Text(Format.duration(minutes: bookedMinutes))
                     .font(.system(size: 38, weight: .semibold, design: .default))
                     .tracking(-0.3)
                 Text("still booked")
@@ -74,14 +74,22 @@ struct TimeDialView: View {
         .frame(width: 210, height: 210)
     }
 
+    /// Converts a wall-clock time to a 0–1 fraction of the dial, where 0 = 6 AM (the dial's top /
+    /// reference point) and the fraction wraps forward through the rest of the day from there.
+    /// Shared by the now-marker and the per-task arcs so they always agree on where "now" and a
+    /// task's scheduled time land on the ring.
+    private func dayFraction(of date: Date) -> Double {
+        let hour = Double(calendar.component(.hour, from: date))
+        let minute = Double(calendar.component(.minute, from: date))
+        let raw = (hour * 60 + minute - 360 + 1440).truncatingRemainder(dividingBy: 1440)
+        return raw / 1440
+    }
+
     /// Sized and positioned within its own 210×210 box (matching `ring`) so the rotation anchor
     /// lands on the dial's true center and the mark sweeps the ring's outer edge, not the middle
     /// of the center text.
     private var nowMarker: some View {
-        let hour = Double(calendar.component(.hour, from: now))
-        let minute = Double(calendar.component(.minute, from: now))
-        let totalMinutes = hour * 60 + minute
-        let angle = ((totalMinutes - 360) / (24 * 60)) * 360  // 6 AM = 0°
+        let angle = dayFraction(of: now) * 360
 
         return Rectangle()
             .fill(Color.primary.opacity(0.3))
@@ -115,10 +123,15 @@ struct TimeDialView: View {
     // MARK: - Calculations
 
     private var todayTasks: [TaskItem] {
-        let startOfDay = calendar.startOfDay(for: now)
-        return tasks.filter { task in
-            guard let start = task.scheduledStart else { return false }
-            return calendar.isDate(start, inSameDayAs: startOfDay) && task.status != .cancelled
+        tasks.filter { task in
+            guard task.status != .cancelled else { return false }
+            if let start = task.scheduledStart, calendar.isDate(start, inSameDayAs: now) {
+                return true
+            }
+            // A carried-over task keeps its original (earlier) scheduledStart even once
+            // completed today — without this, finishing it made it vanish from the dial's
+            // math entirely instead of counting toward today's "done" total.
+            return task.status == .completed && calendar.isDateInToday(task.completedAt ?? .distantPast)
         }
     }
 
@@ -138,55 +151,23 @@ struct TimeDialView: View {
         max(0, (24 * 60) - doneMinutes - bookedMinutes)
     }
 
-    private var remainingBookedMinutes: Int {
-        todayTasks
-            .filter { task in
-                guard let start = task.scheduledStart else { return false }
-                return start > now && task.status != .completed && task.status != .cancelled
-            }
-            .reduce(0) { $0 + ($1.estimate ?? 0) }
-    }
-
     private struct DaySegment {
         let startFraction: Double  // 0.0 = 6 AM
         let lengthFraction: Double
         let color: Color
     }
 
-    private var daySegments: [DaySegment] {
-        var segments: [DaySegment] = []
-
-        // Completed tasks: moss
-        let completedMinutes = doneMinutes
-        if completedMinutes > 0 {
-            segments.append(DaySegment(
-                startFraction: 0,
-                lengthFraction: Double(completedMinutes) / (24 * 60),
-                color: Theme.moss
-            ))
+    /// One arc per scheduled task, positioned at its own `scheduledStart` rather than stacked as
+    /// aggregate totals from the top of the dial. The background track already reads as "free"
+    /// wherever nothing is drawn on top of it, so no explicit free-time arc is needed.
+    private var taskSegments: [DaySegment] {
+        todayTasks.compactMap { task -> DaySegment? in
+            guard let start = task.scheduledStart else { return nil }
+            let end = task.scheduledEnd ?? start.addingTimeInterval(TimeInterval((task.estimate ?? 0) * 60))
+            let length = min(1.0, end.timeIntervalSince(start) / (24 * 3600))
+            let color = task.status == .completed ? Theme.moss : Theme.slate
+            return DaySegment(startFraction: dayFraction(of: start), lengthFraction: length, color: color)
         }
-
-        // Booked tasks: accent
-        let bookedStart = Double(completedMinutes) / (24 * 60)
-        if bookedMinutes > 0 {
-            segments.append(DaySegment(
-                startFraction: bookedStart,
-                lengthFraction: Double(bookedMinutes) / (24 * 60),
-                color: Theme.slate
-            ))
-        }
-
-        // Free time: light gray (9% opacity)
-        let freeStart = bookedStart + Double(bookedMinutes) / (24 * 60)
-        if freeMinutes > 0 {
-            segments.append(DaySegment(
-                startFraction: freeStart,
-                lengthFraction: Double(freeMinutes) / (24 * 60),
-                color: Color.primary.opacity(0.09)
-            ))
-        }
-
-        return segments
     }
 }
 

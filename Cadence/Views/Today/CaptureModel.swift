@@ -16,6 +16,7 @@ struct Proposal {
     var skipScheduling = false
     var importance: Importance
     var category: TaskCategory
+    var goal: Goal?
     var notes: String = ""
     /// Set when the user picks their own date and time, overriding the suggested slots.
     var customStart: Date?
@@ -79,6 +80,7 @@ final class CaptureModel {
 
         let interpreter = TaskInterpreter(
             client: key.isEmpty ? nil : AIClient(apiKey: key),
+            aiEnabled: preferences.aiEnabled,
             workdayStartMinutes: preferences.workdayStartMinutes,
             workdayEndMinutes: preferences.workdayEndMinutes
         )
@@ -161,7 +163,12 @@ final class CaptureModel {
     }
 
     @discardableResult
-    func approve(context: ModelContext, notificationsEnabled: Bool) -> TaskItem? {
+    func approve(
+        context: ModelContext,
+        notificationsEnabled: Bool,
+        calendarService: CalendarService? = nil,
+        calendarSyncEnabled: Bool = false
+    ) -> TaskItem? {
         guard let proposal else { return nil }
 
         let task = TaskItem(
@@ -178,9 +185,13 @@ final class CaptureModel {
         task.source = .naturalLanguage
         task.userAdjustedEstimate = proposal.userChangedDuration
         task.estimate = proposal.hasDuration ? proposal.durationMinutes : nil
+        task.goal = proposal.goal
 
         if let start = proposal.chosenStart, let end = proposal.chosenEnd {
             task.schedule(start: start, end: end)
+            if calendarSyncEnabled {
+                task.calendarEventID = calendarService?.syncEvent(for: task)
+            }
         }
 
         context.insert(task)

@@ -5,6 +5,7 @@ struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Environment(CalendarService.self) private var calendarService
     @Environment(UndoCenter.self) private var undo
+    @Environment(FocusSessionController.self) private var session
     @Query private var tasks: [TaskItem]
     @Query private var preferenceRecords: [Preferences]
 
@@ -60,6 +61,9 @@ struct TodayView: View {
                 task.status = .scheduled
                 task.completedAt = nil
             } else {
+                // Before completing the task, so its own actualMinutes calculation sees the
+                // just-banked focus time rather than whatever the in-progress record still had.
+                session.discardIfTracking(task, context: context)
                 task.complete()
                 NotificationService.cancelTaskReminder(for: task)
             }
@@ -94,6 +98,10 @@ struct TodayView: View {
         try? context.save()
         WidgetBridge.refresh(context: context)
         NotificationService.cancelTaskReminder(for: task)
+        if task.calendarEventID != nil {
+            calendarService.removeEvent(for: task)
+            task.calendarEventID = nil
+        }
 
         undo.offer("Deleted") {
             withAnimation(.snappy(duration: 0.26)) {
@@ -103,6 +111,9 @@ struct TodayView: View {
             WidgetBridge.refresh(context: context)
             if preferences.notificationsEnabled {
                 NotificationService.scheduleTaskReminder(for: task)
+            }
+            if preferences.calendarSyncEnabled, task.scheduledStart != nil {
+                task.calendarEventID = calendarService.syncEvent(for: task)
             }
         }
     }

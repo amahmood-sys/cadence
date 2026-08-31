@@ -47,7 +47,12 @@ struct CaptureSheet: View {
                         set: { capture.proposal = $0 }
                     ),
                     onApprove: {
-                        capture.approve(context: context, notificationsEnabled: preferences.notificationsEnabled)
+                        capture.approve(
+                            context: context,
+                            notificationsEnabled: preferences.notificationsEnabled,
+                            calendarService: calendarService,
+                            calendarSyncEnabled: preferences.calendarSyncEnabled
+                        )
                         dismiss()
                     },
                     onReject: {

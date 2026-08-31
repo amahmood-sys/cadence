@@ -28,6 +28,10 @@ enum AppContainer {
             FocusSessionRecord.self,
             Reflection.self,
             Preferences.self,
+            ReminderRule.self,
+            Goal.self,
+            Habit.self,
+            CheckIn.self,
         ])
 
         let config: ModelConfiguration

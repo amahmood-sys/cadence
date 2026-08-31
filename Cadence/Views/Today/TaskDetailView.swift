@@ -7,7 +7,10 @@ import SwiftData
 struct TaskDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(CalendarService.self) private var calendarService
     @Query private var preferences: [Preferences]
+    @Query(filter: #Predicate<Goal> { $0.statusRaw == "active" }, sort: \Goal.title)
+    private var activeGoals: [Goal]
 
     @Bindable var task: TaskItem
     var onStartFocus: (() -> Void)?
@@ -64,6 +67,9 @@ struct TaskDetailView: View {
                 durationChip
                 importanceChip
                 categoryChip
+                if task.goal != nil || !activeGoals.isEmpty {
+                    goalChip
+                }
             }
         }
     }
@@ -124,6 +130,28 @@ struct TaskDetailView: View {
             }
         } label: {
             chip(task.category.label, system: task.category.symbol)
+        }
+    }
+
+    private var goalChip: some View {
+        Menu {
+            Button {
+                task.goal = nil
+                save()
+            } label: {
+                label("No goal", checked: task.goal == nil)
+            }
+            Divider()
+            ForEach(activeGoals) { goal in
+                Button {
+                    task.goal = goal
+                    save()
+                } label: {
+                    label(goal.title, checked: goal.id == task.goal?.id)
+                }
+            }
+        } label: {
+            chip(task.goal?.title ?? "No goal", system: "target")
         }
     }
 
@@ -214,6 +242,9 @@ struct TaskDetailView: View {
         if preferences.first?.notificationsEnabled ?? true {
             NotificationService.scheduleTaskReminder(for: task)
         }
+        if preferences.first?.calendarSyncEnabled ?? false {
+            task.calendarEventID = calendarService.syncEvent(for: task)
+        }
         save()
     }
 
@@ -222,6 +253,8 @@ struct TaskDetailView: View {
         task.scheduledEnd = nil
         if task.status == .scheduled { task.status = .inbox }
         NotificationService.cancelTaskReminder(for: task)
+        calendarService.removeEvent(for: task)
+        task.calendarEventID = nil
         save()
     }
 

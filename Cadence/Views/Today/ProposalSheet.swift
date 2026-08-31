@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// Shows exactly what was understood before anything is written. Nothing here is committed
 /// until Approve is tapped.
@@ -7,6 +8,9 @@ import SwiftUI
 /// menu in place. There is deliberately no edit mode: hiding three one-tap corrections behind
 /// a button made the AI's guesses feel more fixed than they are.
 struct ProposalSheet: View {
+    @Query(filter: #Predicate<Goal> { $0.statusRaw == "active" }, sort: \Goal.title)
+    private var activeGoals: [Goal]
+
     @Binding var proposal: Proposal
     var onApprove: () -> Void
     var onReject: () -> Void
@@ -23,7 +27,7 @@ struct ProposalSheet: View {
                     HStack(alignment: .center) {
                         Button("Discard", role: .destructive, action: onReject)
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.warning)
                         Spacer()
                         Text("BEFORE I ADD THIS")
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -53,6 +57,9 @@ struct ProposalSheet: View {
                             durationChip
                             importanceChip
                             categoryChip
+                            if !activeGoals.isEmpty {
+                                goalChip
+                            }
                         }
 
                         // Deadline and notes
@@ -173,6 +180,34 @@ struct ProposalSheet: View {
         }
     }
 
+    private var goalChip: some View {
+        Menu {
+            Button {
+                proposal.goal = nil
+            } label: {
+                if proposal.goal == nil {
+                    Label("No goal", systemImage: "checkmark")
+                } else {
+                    Text("No goal")
+                }
+            }
+            Divider()
+            ForEach(activeGoals) { goal in
+                Button {
+                    proposal.goal = goal
+                } label: {
+                    if goal.id == proposal.goal?.id {
+                        Label(goal.title, systemImage: "checkmark")
+                    } else {
+                        Text(goal.title)
+                    }
+                }
+            }
+        } label: {
+            chipLabel(proposal.goal?.title ?? "No goal", system: "target")
+        }
+    }
+
     /// Carries a chevron so it reads as something you can change, not a static badge.
     private func chipLabel(_ text: String, system: String) -> some View {
         HStack(spacing: 6) {
@@ -199,7 +234,6 @@ struct ProposalSheet: View {
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .tracking(0.8)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 22)
             TextField(
                 "What does this involve?",
                 text: $proposal.notes,
@@ -208,10 +242,12 @@ struct ProposalSheet: View {
             .textFieldStyle(.plain)
             .font(.system(size: 14, weight: .regular, design: .rounded))
             .lineLimit(2...6)
-            .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .padding(.horizontal, 22)
+            .padding(.bottom, 10)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1)
+            }
         }
+        .padding(.horizontal, 22)
     }
 
     // MARK: - Notes from the parser
@@ -402,7 +438,6 @@ struct ProposalSheet: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
-                Spacer()
             }
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -1,25 +1,28 @@
 import SwiftUI
 import SwiftData
+import Combine
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query private var preferences: [Preferences]
+    @Query private var reminderRules: [ReminderRule]
     @State private var selection: Destination = .day
     @State private var calendarService = CalendarService()
     @State private var sync = SyncService()
     @State private var undo = UndoCenter()
     @State private var focus = FocusSessionController()
     @State private var navigator = Navigator()
-    @State private var showFocusScreen = false
     @State private var capture = CaptureModel()
     @State private var showCapture = false
+    @State private var showGoalComposer = false
+    @State private var showHabitComposer = false
 
     // Drives phase advancement from the root, so a session keeps moving when its screen is closed.
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     enum Destination: Hashable {
-        case day, focus, reflect
+        case day, schedule, goals, habits, reflect
     }
 
     var body: some View {
@@ -27,8 +30,14 @@ struct RootView: View {
             Tab("Day", systemImage: "sun.max", value: Destination.day) {
                 TodayView()
             }
-            Tab("Focus", systemImage: "timer", value: Destination.focus) {
-                FocusHomeView()
+            Tab("Schedule", systemImage: "tray.full", value: Destination.schedule) {
+                ScheduleView()
+            }
+            Tab("Goals", systemImage: "target", value: Destination.goals) {
+                GoalsListView()
+            }
+            Tab("Habits", systemImage: "flame", value: Destination.habits) {
+                HabitsListView()
             }
             Tab("Reflect", systemImage: "moon.stars", value: Destination.reflect) {
                 ReflectView()
@@ -37,10 +46,13 @@ struct RootView: View {
         // An overlay, not a safe-area inset — an inset here sits on top of the tab bar
         // and makes the tabs untappable.
         .overlay(alignment: .bottom) {
-            if focus.isActive && !showFocusScreen {
-                FocusMiniBar { showFocusScreen = true }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 130)
+            if focus.isActive && !navigator.showFocusScreen {
+                FocusMiniBar { navigator.showFocusScreen = true }
+                    .padding(.leading, 20)
+                    // Sits beside the FAB at the same height rather than stacked above it —
+                    // trailing padding clears the button's own 20pt inset plus its 56pt width.
+                    .padding(.trailing, 20 + 56 + 12)
+                    .padding(.bottom, 58)
             } else if let pending = undo.pending {
                 UndoToast(pending: pending) { undo.undo() }
                     .padding(.horizontal, 20)
@@ -52,14 +64,30 @@ struct RootView: View {
             // Hidden on Reflect: that screen is for writing, and a floating button would
             // both distract and sit over the journal fields.
             if selection != .reflect {
-                CaptureButton { showCapture = true }
-                    .transition(.scale.combined(with: .opacity))
+                CaptureButton {
+                    // Same button, different meaning per tab — it adds whatever that tab is
+                    // a list of, rather than always meaning "capture a task".
+                    if selection == .goals {
+                        showGoalComposer = true
+                    } else if selection == .habits {
+                        showHabitComposer = true
+                    } else {
+                        showCapture = true
+                    }
+                }
+                .transition(.scale.combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.2), value: selection)
         .animation(.snappy(duration: 0.25), value: focus.isActive)
         .sheet(isPresented: $showCapture) {
             CaptureSheet(capture: capture)
+        }
+        .sheet(isPresented: $showGoalComposer) {
+            GoalComposerView(goal: nil)
+        }
+        .sheet(isPresented: $showHabitComposer) {
+            HabitComposerView(habit: nil)
         }
         .tint(Theme.accent)
         // Cascades SF Rounded to every label below, so the whole app reads softer.
@@ -71,7 +99,10 @@ struct RootView: View {
             // Create the record on demand instead of showing an empty sheet if it's missing.
             SettingsView(preferences: preferences.first ?? makePreferences(), sync: sync)
         }
-        .fullScreenCover(isPresented: $showFocusScreen) {
+        .fullScreenCover(isPresented: Binding(
+            get: { navigator.showFocusScreen },
+            set: { navigator.showFocusScreen = $0 }
+        )) {
             if let task = focus.task {
                 FocusSessionView(task: task)
             }
@@ -90,6 +121,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             focus.advanceIfNeeded()
+            refillRandomReminders()
             // Pull in whatever the other device wrote while this one was closed.
             guard sync.isConfigured else { return }
             sync.sync(context: context)
@@ -100,12 +132,29 @@ struct RootView: View {
             await NotificationService.requestAuthorization()
             await calendarService.requestAccess()
             calendarService.refresh(from: Date())
+            refillRandomReminders()
             // scenePhase's onChange does not fire for the very first launch, so a cold
             // start was never syncing until the app was backgrounded and foregrounded once.
             if sync.isConfigured {
                 sync.sync(context: context)
             }
             WidgetBridge.refresh(context: context)
+        }
+    }
+
+    /// One-shot notifications can't repeat at an unpredictable time, so the random-window
+    /// features schedule a rolling batch of individual days instead. Re-running this on every
+    /// foreground keeps that window topped up as days fall off the front of it — cheap and
+    /// idempotent, since `NotificationService` replaces by identifier rather than duplicating.
+    private func refillRandomReminders() {
+        if let prefs = preferences.first, prefs.randomQuoteNotificationsEnabled {
+            NotificationService.scheduleRandomQuoteNotifications(
+                windowStartMinutes: prefs.randomQuoteWindowStartMinutes,
+                windowEndMinutes: prefs.randomQuoteWindowEndMinutes
+            )
+        }
+        for rule in reminderRules where rule.isEnabled && rule.repeatPattern == .random {
+            NotificationService.scheduleReminderRule(rule)
         }
     }
 
