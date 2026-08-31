@@ -47,6 +47,9 @@ enum Theme {
     static let slate = Color(red: 0.294, green: 0.369, blue: 0.451) // #4B5D73
     static let moss = Color(red: 0.306, green: 0.382, blue: 0.322) // #4E6152
     static let paper = Color(red: 0.965, green: 0.953, blue: 0.925) // #F6F3EC
+    /// A muted rust — for the rare moment something needs to read as "careful," without the
+    /// alarm of system red against this palette's soft, earthy tones (slate/moss/paper).
+    static let warning = Color(red: 0.62, green: 0.34, blue: 0.28) // muted terracotta
 
     /// Accent is now slate (primary accent, scheduled work, important UI)
     static let accent = slate
@@ -57,6 +60,27 @@ enum Theme {
 
     static let cardCorner: CGFloat = 16
     static let gutter: CGFloat = 20
+}
+
+extension Color {
+    /// Reads a habit's stored `colorHex` (no leading `#`) — models store color as a plain hex
+    /// string rather than a `Color`, so the Models layer never has to import SwiftUI.
+    init(hex: String) {
+        var value: UInt64 = 0
+        Scanner(string: hex).scanHexInt64(&value)
+        let r = Double((value >> 16) & 0xFF) / 255
+        let g = Double((value >> 8) & 0xFF) / 255
+        let b = Double(value & 0xFF) / 255
+        self.init(red: r, green: g, blue: b)
+    }
+
+    /// The inverse of `init(hex:)`, for writing a `ColorPicker` selection back into `colorHex`.
+    func toHex() -> String {
+        let resolved = UIColor(self).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
+    }
 }
 
 struct CardBackground: ViewModifier {
