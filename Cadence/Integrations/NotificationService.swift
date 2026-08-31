@@ -60,6 +60,163 @@ enum NotificationService {
         center.removePendingNotificationRequests(withIdentifiers: ["cadence.reflection"])
     }
 
+    // MARK: - Random quote notifications
+
+    /// iOS has no "repeat daily at an unpredictable time" trigger, so this schedules one
+    /// one-shot notification per day for a rolling window ahead. Re-running it replaces the
+    /// same identifiers rather than adding to them, so calling it again to top up the window
+    /// is always safe.
+    static func scheduleRandomQuoteNotifications(
+        windowStartMinutes: Int,
+        windowEndMinutes: Int,
+        daysAhead: Int = 14,
+        calendar: Calendar = .current,
+        now: Date = Date()
+    ) {
+        guard windowEndMinutes > windowStartMinutes else { return }
+
+        for offset in 0..<daysAhead {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
+            let startOfDay = calendar.startOfDay(for: day)
+
+            // Deterministic per day rather than reseeded on every call, so topping up the
+            // window doesn't silently reshuffle a day that already has one pending.
+            var generator = SeededGenerator(seed: randomQuoteSeed(for: startOfDay))
+            let minute = Int.random(in: windowStartMinutes..<windowEndMinutes, using: &generator)
+            guard let fireDate = calendar.date(byAdding: .minute, value: minute, to: startOfDay),
+                  fireDate > now
+            else { continue }
+
+            let quote = QuoteLibrary.daily(for: fireDate, calendar: calendar)
+            let content = UNMutableNotificationContent()
+            content.title = "A thought for right now"
+            content.body = "\(quote.text) — \(quote.author)"
+            content.sound = .default
+
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+            center.add(UNNotificationRequest(
+                identifier: "\(randomQuotePrefix)\(offset)",
+                content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            ))
+        }
+    }
+
+    static func cancelRandomQuoteNotifications(daysAhead: Int = 14) {
+        center.removePendingNotificationRequests(
+            withIdentifiers: (0..<daysAhead).map { "\(randomQuotePrefix)\($0)" }
+        )
+    }
+
+    private static func randomQuoteSeed(for day: Date) -> UInt64 {
+        UInt64(bitPattern: Int64(day.timeIntervalSinceReferenceDate))
+    }
+
+    private static let randomQuotePrefix = "cadence.randomquote."
+
+    // MARK: - Daily motivation
+
+    static func scheduleDailyMotivation(minutesFromMidnight: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "Today's line"
+        content.body = "Open Cadence for today's quote."
+        content.sound = .default
+
+        center.add(UNNotificationRequest(
+            identifier: "cadence.dailymotivation",
+            content: content,
+            trigger: UNCalendarNotificationTrigger(
+                dateMatching: DateComponents(hour: minutesFromMidnight / 60, minute: minutesFromMidnight % 60),
+                repeats: true
+            )
+        ))
+    }
+
+    static func cancelDailyMotivation() {
+        center.removePendingNotificationRequests(withIdentifiers: ["cadence.dailymotivation"])
+    }
+
+    // MARK: - Custom reminder rules
+
+    /// `.daily` and `.weekdays` use native repeating triggers — one slot each, forever.
+    /// `.random` needs the same one-shot-per-day approach as the built-in quote notifications,
+    /// since there is no repeating trigger for "some time in this window, every day."
+    static func scheduleReminderRule(_ rule: ReminderRule, calendar: Calendar = .current, now: Date = Date()) {
+        cancelReminderRule(rule)
+        guard rule.isEnabled else { return }
+
+        switch rule.repeatPattern {
+        case .daily:
+            center.add(UNNotificationRequest(
+                identifier: reminderIdentifier(rule, suffix: "daily"),
+                content: reminderContent(rule, on: now, calendar: calendar),
+                trigger: UNCalendarNotificationTrigger(
+                    dateMatching: DateComponents(hour: rule.hour, minute: rule.minute),
+                    repeats: true
+                )
+            ))
+
+        case .weekdays:
+            // DateComponents carries one weekday per trigger, so Monday–Friday takes five.
+            for weekday in 2...6 {
+                center.add(UNNotificationRequest(
+                    identifier: reminderIdentifier(rule, suffix: "weekday.\(weekday)"),
+                    content: reminderContent(rule, on: now, calendar: calendar),
+                    trigger: UNCalendarNotificationTrigger(
+                        dateMatching: DateComponents(hour: rule.hour, minute: rule.minute, weekday: weekday),
+                        repeats: true
+                    )
+                ))
+            }
+
+        case .random:
+            guard rule.windowEndMinutes > rule.windowStartMinutes else { return }
+            for offset in 0..<reminderDaysAhead {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
+                let startOfDay = calendar.startOfDay(for: day)
+                var generator = SeededGenerator(seed: randomQuoteSeed(for: startOfDay) &+ UInt64(rule.id.hashValue.magnitude))
+                let minute = Int.random(in: rule.windowStartMinutes..<rule.windowEndMinutes, using: &generator)
+                guard let fireDate = calendar.date(byAdding: .minute, value: minute, to: startOfDay),
+                      fireDate > now
+                else { continue }
+
+                let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+                center.add(UNNotificationRequest(
+                    identifier: reminderIdentifier(rule, suffix: "random.\(offset)"),
+                    content: reminderContent(rule, on: fireDate, calendar: calendar),
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                ))
+            }
+        }
+    }
+
+    static func cancelReminderRule(_ rule: ReminderRule) {
+        var identifiers = [reminderIdentifier(rule, suffix: "daily")]
+        identifiers += (2...6).map { reminderIdentifier(rule, suffix: "weekday.\($0)") }
+        identifiers += (0..<reminderDaysAhead).map { reminderIdentifier(rule, suffix: "random.\($0)") }
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    private static let reminderDaysAhead = 14
+
+    private static func reminderIdentifier(_ rule: ReminderRule, suffix: String) -> String {
+        "cadence.reminder.\(rule.id.uuidString).\(suffix)"
+    }
+
+    private static func reminderContent(_ rule: ReminderRule, on date: Date, calendar: Calendar) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = rule.title.isEmpty ? "Cadence" : rule.title
+        switch rule.contentKind {
+        case .quote:
+            let quote = QuoteLibrary.daily(for: date, calendar: calendar)
+            content.body = "\(quote.text) — \(quote.author)"
+        case .custom:
+            content.body = rule.message.isEmpty ? "Cadence" : rule.message
+        }
+        content.sound = .default
+        return content
+    }
+
     /// Focus boundaries are scheduled ahead of time; they are never posted reactively when
     /// the app notices a phase ending. A suspended app never notices, so a reactive post
     /// means no alert at all whenever the timer is doing its actual job.
@@ -108,5 +265,24 @@ private final class ForegroundAlertPresenter: NSObject, UNUserNotificationCenter
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
+    }
+}
+
+/// Splitmix64 — enough to pick a stable minute-of-day per calendar day without pulling in a
+/// dependency. Same seed always produces the same minute, so re-scheduling to top up the
+/// rolling window never reshuffles a day that already has a notification pending.
+private struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
     }
 }
