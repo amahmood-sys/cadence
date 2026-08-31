@@ -5,5 +5,6 @@ import WidgetKit
 struct CadenceWidgetBundle: WidgetBundle {
     var body: some Widget {
         TodayScheduleWidget()
+        QuoteWidget()
     }
 }
