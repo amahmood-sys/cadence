@@ -8,9 +8,15 @@ import SwiftData
 /// it — starting a focus session happens from there, via the same "Focus" action `TodayView`'s
 /// task detail already offers.
 struct ScheduleView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(UndoCenter.self) private var undo
+    @Environment(CalendarService.self) private var calendarService
     @Query private var tasks: [TaskItem]
+    @Query private var preferenceRecords: [Preferences]
     @State private var detailTask: TaskItem?
     @State private var focusTask: TaskItem?
+
+    private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
 
     private let calendar = Calendar.current
 
@@ -67,13 +73,7 @@ struct ScheduleView: View {
             SectionHeading(text: Format.relativeDay(day))
             VStack(spacing: 0) {
                 ForEach(tasks) { task in
-                    Button {
-                        detailTask = task
-                    } label: {
-                        row(task)
-                    }
-                    .buttonStyle(.plain)
-
+                    row(task)
                     if task.id != tasks.last?.id { Divider() }
                 }
             }
@@ -97,5 +97,43 @@ struct ScheduleView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 10)
+        // Without this, taps over the Spacer's empty space don't register — only the text
+        // and icon themselves did, so most of the row was silently untappable.
+        .contentShape(Rectangle())
+        .onTapGesture { detailTask = task }
+        // This VStack of rows isn't a List, so .swipeActions has no effect here — a context
+        // menu is the reliable equivalent in a plain ScrollView (same pattern as TimeGutterView).
+        .contextMenu {
+            Button(role: .destructive) { delete(task) } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    /// Marks the task cancelled instead of removing it from the store — same reasoning and
+    /// undo behavior as `TodayView.delete`.
+    private func delete(_ task: TaskItem) {
+        let previousStatus = task.status
+        withAnimation(.snappy(duration: 0.26)) {
+            task.status = .cancelled
+        }
+        try? context.save()
+        WidgetBridge.refresh(context: context)
+        NotificationService.cancelTaskReminder(for: task)
+        if task.calendarEventID != nil {
+            calendarService.removeEvent(for: task)
+            task.calendarEventID = nil
+        }
+
+        undo.offer("Deleted") {
+            withAnimation(.snappy(duration: 0.26)) {
+                task.status = previousStatus
+            }
+            try? context.save()
+            WidgetBridge.refresh(context: context)
+            if preferences.notificationsEnabled {
+                NotificationService.scheduleTaskReminder(for: task)
+            }
+        }
     }
 }
