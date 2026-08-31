@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 
 struct DaySummary {
     var planned: Int
@@ -130,6 +131,9 @@ struct DaySummary {
 /// model as ground truth; the model supplies interpretation and a next step.
 struct ReflectionAnalyzer {
     var client: AIClient?
+    /// The "Use the AI layer" switch in Settings — a master off switch over both tiers, not just
+    /// the DeepSeek one. Defaults true so existing call sites keep their current behavior.
+    var aiEnabled: Bool = true
 
     struct Result {
         var snapshot: String
@@ -155,6 +159,19 @@ struct ReflectionAnalyzer {
             wasLocal: true
         )
 
+        if aiEnabled, OnDeviceModel.isAvailable {
+            do {
+                let response = try await OnDeviceModel.respond(
+                    instructions: Self.systemPrompt,
+                    prompt: Self.userPrompt(reflection: reflection, summary: summary, derivedTrends: derivedTrends),
+                    as: OnDeviceReflectionResponse.self
+                )
+                return merge(response, local: local)
+            } catch {
+                // Falls through to the DeepSeek tier rather than giving up on-device unavailability.
+            }
+        }
+
         guard let client else { return local }
 
         do {
@@ -165,19 +182,24 @@ struct ReflectionAnalyzer {
                 maxTokens: 900,
                 as: Response.self
             )
-
-            return Result(
-                snapshot: response.snapshot.isEmpty ? local.snapshot : response.snapshot,
-                wentWell: response.wentWell.isEmpty ? local.wentWell : response.wentWell,
-                learned: response.learned.isEmpty ? local.learned : response.learned,
-                tomorrow: response.tomorrow.isEmpty ? local.tomorrow : response.tomorrow,
-                wasLocal: false
-            )
+            return merge(response, local: local)
         } catch {
             var failed = local
             failed.failure = (error as? AIError)?.errorDescription ?? error.localizedDescription
             return failed
         }
+    }
+
+    /// Both AI tiers return this shape, so a blank field falls back to the on-device text the
+    /// same way regardless of which model answered.
+    private func merge(_ response: some ReflectionFields, local: Result) -> Result {
+        Result(
+            snapshot: response.snapshot.isEmpty ? local.snapshot : response.snapshot,
+            wentWell: response.wentWell.isEmpty ? local.wentWell : response.wentWell,
+            learned: response.learned.isEmpty ? local.learned : response.learned,
+            tomorrow: response.tomorrow.isEmpty ? local.tomorrow : response.tomorrow,
+            wasLocal: false
+        )
     }
 
     // MARK: - On-device fallback
@@ -310,7 +332,7 @@ struct ReflectionAnalyzer {
         ],
     ]
 
-    private struct Response: Decodable {
+    private struct Response: Decodable, ReflectionFields {
         let snapshot: String
         let wentWell: String
         let learned: String
@@ -321,4 +343,23 @@ struct ReflectionAnalyzer {
             case wentWell = "went_well"
         }
     }
+}
+
+private protocol ReflectionFields {
+    var snapshot: String { get }
+    var wentWell: String { get }
+    var learned: String { get }
+    var tomorrow: String { get }
+}
+
+@Generable
+private struct OnDeviceReflectionResponse: ReflectionFields {
+    @Guide(description: "Neutral description of what happened today.")
+    var snapshot: String
+    @Guide(description: "Something real that went well. Never invented.")
+    var wentWell: String
+    @Guide(description: "What today suggests, or an honest statement that there is not enough data yet.")
+    var learned: String
+    @Guide(description: "One or two small, concrete next steps.")
+    var tomorrow: String
 }

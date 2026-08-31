@@ -1,24 +1,50 @@
 import Foundation
+import FoundationModels
 
 /// Turns a natural-language capture into a validated `ParsedTask`.
-/// The on-device parser always runs first so capture works offline; the AI layer refines
-/// it when available, and every AI field is validated before it is accepted.
+///
+/// Three tiers, tried in order: Apple's on-device model (free, private, no setup, works on
+/// eligible hardware), then a configured DeepSeek key (for older hardware or a different
+/// model), then `LocalTaskParser` alone. Every tier's output goes through the same `merge`
+/// validation before it's trusted — the AI never gets a shortcut around "code decides" just
+/// because the model changed.
 struct TaskInterpreter {
     var localParser = LocalTaskParser()
     var client: AIClient?
+    /// The "Use the AI layer" switch in Settings — a master off switch over both tiers, not just
+    /// the DeepSeek one. Defaults true so existing call sites keep their current behavior.
+    var aiEnabled: Bool = true
     var calendar: Calendar = .current
     var workdayStartMinutes = 9 * 60
     var workdayEndMinutes = 21 * 60
 
     struct Outcome {
         var parsed: ParsedTask
-        /// Non-nil when the AI layer was configured but could not answer; the parse still
-        /// succeeded on device, so this is a note, not a failure.
+        /// Non-nil when an AI tier was configured/available but could not answer; the parse
+        /// still succeeded on device, so this is a note, not a failure.
         var aiFailure: String?
     }
 
     func interpret(_ input: String, now: Date = Date()) async -> Outcome {
         let local = localParser.parse(input, now: now)
+
+        if aiEnabled, OnDeviceModel.isAvailable {
+            do {
+                let response = try await OnDeviceModel.respond(
+                    instructions: Self.systemPrompt,
+                    prompt: Self.userPrompt(
+                        input: input, now: now, calendar: calendar,
+                        workdayStartMinutes: workdayStartMinutes, workdayEndMinutes: workdayEndMinutes
+                    ),
+                    as: OnDeviceResponse.self
+                )
+                return Outcome(parsed: merge(response, into: local, now: now))
+            } catch {
+                // Falls through to the DeepSeek tier below rather than giving up — the on-device
+                // model can be genuinely unavailable mid-session (e.g. still downloading).
+            }
+        }
+
         guard let client else { return Outcome(parsed: local) }
 
         do {
@@ -45,7 +71,9 @@ struct TaskInterpreter {
 
     // MARK: - Validation
 
-    private func merge(_ response: Response, into local: ParsedTask, now: Date) -> ParsedTask {
+    /// Both AI tiers return this shape — one merge/validation path regardless of which model
+    /// answered, so "AI proposes, code decides" doesn't quietly depend on which tier fired.
+    private func merge(_ response: some TaskInterpretationFields, into local: ParsedTask, now: Date) -> ParsedTask {
         var result = local
         result.source = .ai
 
@@ -198,7 +226,7 @@ struct TaskInterpreter {
         ],
     ]
 
-    private struct Response: Decodable {
+    private struct Response: Decodable, TaskInterpretationFields {
         let title: String
         let date: String
         let time: String
@@ -222,4 +250,53 @@ struct TaskInterpreter {
             case clarificationQuestion = "clarification_question"
         }
     }
+}
+
+/// The shape both AI tiers produce, so `TaskInterpreter.merge` validates one way regardless of
+/// which model answered.
+private protocol TaskInterpretationFields {
+    var title: String { get }
+    var date: String { get }
+    var time: String { get }
+    var partOfDay: String { get }
+    var deadline: String { get }
+    var durationMinutes: Int { get }
+    var durationExplicit: Bool { get }
+    var importance: Int { get }
+    var category: String { get }
+    var recurrence: String { get }
+    var needsClarification: Bool { get }
+    var clarificationQuestion: String { get }
+    var confidence: Double { get }
+}
+
+/// Apple's on-device model fills this in directly via guided generation — `@Guide` constrains
+/// the shape (and, for duration, the numeric range) at generation time, stronger than DeepSeek's
+/// "asked nicely in the prompt" JSON mode. `merge` still re-validates everything regardless.
+@Generable
+private struct OnDeviceResponse: TaskInterpretationFields {
+    @Guide(description: "The task itself, with date and time words removed.")
+    var title: String
+    @Guide(description: "Day to do the task as YYYY-MM-DD, or empty.")
+    var date: String
+    @Guide(description: "Specific start time as HH:mm in 24-hour form, or empty.")
+    var time: String
+    @Guide(description: "Rough time window when no specific time was given: morning, afternoon, evening, night, or empty.")
+    var partOfDay: String
+    @Guide(description: "Hard due date as YYYY-MM-DD, or empty.")
+    var deadline: String
+    @Guide(description: "Estimated working time in minutes.", .range(5...480))
+    var durationMinutes: Int
+    var durationExplicit: Bool
+    @Guide(description: "1 low, 2 normal, 3 high, 4 critical.", .range(1...4))
+    var importance: Int
+    @Guide(description: "One of: study, work, creative, admin, fitness, personal, errand.")
+    var category: String
+    @Guide(description: "Plain-language recurrence if stated, else empty.")
+    var recurrence: String
+    var needsClarification: Bool
+    @Guide(description: "One short question, or empty.")
+    var clarificationQuestion: String
+    @Guide(description: "0 to 1 confidence in this reading.", .range(0...1))
+    var confidence: Double
 }
