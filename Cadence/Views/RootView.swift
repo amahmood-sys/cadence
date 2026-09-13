@@ -136,8 +136,12 @@ struct RootView: View {
             refillRandomReminders()
             WidgetBridge.refresh(context: context)
         }
+        .onChange(of: preferences.first?.themeRawValue) { _, _ in
+            applyTheme()
+        }
         .task {
             ensurePreferences()
+            applyTheme()
             await NotificationService.requestAuthorization()
             await calendarService.requestAccess()
             calendarService.refresh(from: Date())
@@ -177,5 +181,9 @@ struct RootView: View {
         guard preferences.isEmpty else { return }
         context.insert(Preferences())
         try? context.save()
+    }
+
+    private func applyTheme() {
+        ThemeManager.shared.selected = preferences.first?.theme ?? .slate
     }
 }

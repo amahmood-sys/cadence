@@ -47,8 +47,14 @@ final class Preferences {
     var dailyMotivationMinutes: Int = 8 * 60
     var dashboardModuleOrder: [String] = DashboardModule.allCases.map(\.rawValue)
     var hiddenModules: [String] = []
+    var themeRawValue: String = AppTheme.slate.rawValue
 
     init() {}
+
+    var theme: AppTheme {
+        get { AppTheme(rawValue: themeRawValue) ?? .slate }
+        set { themeRawValue = newValue.rawValue }
+    }
 
     var workdayStart: DateComponents {
         DateComponents(hour: workdayStartMinutes / 60, minute: workdayStartMinutes % 60)

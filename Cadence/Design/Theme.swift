@@ -43,20 +43,24 @@ enum Typography {
 }
 
 enum Theme {
-    /// New design color palette
-    static let slate = Color(red: 0.294, green: 0.369, blue: 0.451) // #4B5D73
-    static let moss = Color(red: 0.306, green: 0.382, blue: 0.322) // #4E6152
-    static let paper = Color(red: 0.965, green: 0.953, blue: 0.925) // #F6F3EC
-    /// A muted rust — for the rare moment something needs to read as "careful," without the
-    /// alarm of system red against this palette's soft, earthy tones (slate/moss/paper).
-    static let warning = Color(red: 0.62, green: 0.34, blue: 0.28) // muted terracotta
+    /// Every color below is read fresh from the active `AppTheme` each time it's accessed, so
+    /// switching themes in Settings updates every view that reads these during `body` without
+    /// those views needing to know themes exist.
+    private static var palette: ThemePalette { ThemeManager.shared.selected.palette }
 
-    /// Accent is now slate (primary accent, scheduled work, important UI)
-    static let accent = slate
+    /// Booked/scheduled work color (named for the original theme's slate blue).
+    static var slate: Color { palette.accent }
+    /// Done/positive color (named for the original theme's moss green).
+    static var moss: Color { palette.secondary }
+    /// A muted, non-alarming "careful" color, tuned per theme to sit against its other tones.
+    static var warning: Color { palette.warning }
+
+    /// Primary accent — scheduled work, important UI.
+    static var accent: Color { palette.accent }
 
     /// Surfaces and backgrounds
-    static let surface = Color(.secondarySystemGroupedBackground)
-    static let canvas = Color(.systemGroupedBackground)
+    static var surface: Color { palette.surface }
+    static var canvas: Color { palette.canvas }
 
     static let cardCorner: CGFloat = 16
     static let gutter: CGFloat = 20
