@@ -1,3 +1,4 @@
+import ActivityKit
 import Foundation
 import SwiftData
 import SwiftUI
@@ -23,6 +24,10 @@ final class FocusSessionController {
     private var bankedFocusSeconds = 0
     private var phaseStartedAt: Date?
     private var record: FocusSessionRecord?
+    /// The Lock Screen / Dynamic Island Activity for this session, if the system granted one.
+    /// Nil whenever the user has Live Activities off system-wide — that's a normal, silent
+    /// no-op path, not a failure to surface.
+    private var activity: Activity<FocusActivityAttributes>?
 
     var isActive: Bool { task != nil && !finished }
 
@@ -59,6 +64,7 @@ final class FocusSessionController {
         task.status = .inProgress
         if task.startedAt == nil { task.startedAt = Date() }
         try? context.save()
+        WidgetBridge.refresh(context: context)
 
         self.task = task
         self.plan = plan
@@ -67,6 +73,7 @@ final class FocusSessionController {
         bankedFocusSeconds = 0
         isPaused = false
         beginPhase(at: 0)
+        startActivity()
     }
 
     func pause() {
@@ -77,6 +84,7 @@ final class FocusSessionController {
         phaseEndsAt = nil
         isPaused = true
         cancelPhaseAlerts()
+        updateActivity()
     }
 
     func resume() {
@@ -86,12 +94,15 @@ final class FocusSessionController {
         self.pausedRemaining = nil
         isPaused = false
         schedulePhaseAlerts()
+        updateActivity()
     }
 
     /// Called on a tick and on returning from the background. Only advances phases; the
     /// countdown itself is derived from the deadline.
     func advanceIfNeeded() {
         guard isActive, !isPaused, let plan else { return }
+
+        var didAdvance = false
 
         // A loop, not a single step: coming back from the background can land several phases
         // later, and every boundary in between still has to be banked.
@@ -109,6 +120,11 @@ final class FocusSessionController {
             // suspended does not silently stretch the session.
             phaseStartedAt = deadline
             phaseEndsAt = deadline.addingTimeInterval(TimeInterval(plan.phases[next].minutes * 60))
+            didAdvance = true
+        }
+
+        if didAdvance {
+            updateActivity()
         }
     }
 
@@ -142,6 +158,7 @@ final class FocusSessionController {
 
     func clear() {
         cancelPhaseAlerts()
+        endActivity()
         task = nil
         plan = nil
         record = nil
@@ -167,10 +184,44 @@ final class FocusSessionController {
 
     private func complete() {
         cancelPhaseAlerts()
+        endActivity()
         finished = true
         phaseEndsAt = nil
         phaseStartedAt = nil
         pausedRemaining = nil
+    }
+
+    // MARK: - Live Activity
+
+    private func currentContentState() -> FocusActivityAttributes.ContentState? {
+        guard let plan, let phase = currentPhase else { return nil }
+        let position = plan.focusPhases.firstIndex(where: { $0.id == phase.id })
+        return FocusActivityAttributes.ContentState(
+            phaseLabel: phase.kind.label,
+            isBreak: phase.kind.isBreak,
+            phaseNumber: (position ?? 0) + 1,
+            totalFocusBlocks: plan.focusPhases.count,
+            isPaused: isPaused,
+            endDate: phaseEndsAt ?? Date(),
+            pausedRemainingSeconds: pausedRemaining ?? 0
+        )
+    }
+
+    private func startActivity() {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled, let state = currentContentState() else { return }
+        let attributes = FocusActivityAttributes(taskTitle: task?.title ?? "Focus")
+        activity = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: nil))
+    }
+
+    private func updateActivity() {
+        guard let activity, let state = currentContentState() else { return }
+        Task { await activity.update(.init(state: state, staleDate: nil)) }
+    }
+
+    private func endActivity() {
+        guard let activity else { return }
+        self.activity = nil
+        Task { await activity.end(nil, dismissalPolicy: .default) }
     }
 
     /// Every remaining boundary, queued with the system up front. These are what actually tell

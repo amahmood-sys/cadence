@@ -10,15 +10,20 @@ struct TimeDialView: View {
     let calendar: Calendar
 
     var body: some View {
+        // Computed once per render and threaded through — `todayTasks` is read by four
+        // different places below (legend ×3, center text, arcs), and was previously
+        // re-filtering the full task list from scratch on each of those reads.
+        let todayTasks = todayTasks
+
         VStack(spacing: 16) {
             // Dial: 210×210, centered
-            dialContent
+            dialContent(todayTasks)
 
             // Legend: three entries with 6pt dots
             HStack(spacing: 20) {
-                legendItem("DONE", Format.duration(minutes: doneMinutes), Theme.moss)
-                legendItem("BOOKED", Format.duration(minutes: bookedMinutes), Theme.slate)
-                legendItem("FREE", Format.duration(minutes: freeMinutes), Color.primary.opacity(0.09))
+                legendItem("DONE", Format.duration(minutes: doneMinutes(todayTasks)), Theme.moss)
+                legendItem("BOOKED", Format.duration(minutes: bookedMinutes(todayTasks)), Theme.slate)
+                legendItem("FREE", Format.duration(minutes: freeMinutes(todayTasks)), Color.primary.opacity(0.09))
             }
             .font(.system(size: 9.5, weight: .regular, design: .monospaced))
             .foregroundStyle(.secondary)
@@ -29,9 +34,9 @@ struct TimeDialView: View {
     /// the hour-tick labels sit in a larger 260×260 box around it. Ticks are drawn at radius 125
     /// — outside the ring's own 105pt radius — so they need that extra room reserved, or they
     /// render past the dial's reported bounds and overlap whatever comes after it in the VStack.
-    private var dialContent: some View {
+    private func dialContent(_ todayTasks: [TaskItem]) -> some View {
         ZStack {
-            ring
+            ring(todayTasks)
 
             // Hour ticks outside the ring: 6A, 12P, 6P, 12A (mono 8.5)
             hourTick("6A", hourAngle: 0)    // 6 AM at top
@@ -42,14 +47,14 @@ struct TimeDialView: View {
         .frame(width: 260, height: 260)
     }
 
-    private var ring: some View {
+    private func ring(_ todayTasks: [TaskItem]) -> some View {
         ZStack {
             // Background track: 12pt stroke, 9% ink
             Circle()
                 .stroke(Color.primary.opacity(0.09), lineWidth: 12)
 
             // Arcs for each segment — one per task, positioned at its actual scheduled time
-            ForEach(Array(taskSegments.enumerated()), id: \.offset) { idx, segment in
+            ForEach(Array(taskSegments(todayTasks).enumerated()), id: \.offset) { idx, segment in
                 ArcSlice(
                     start: segment.startFraction,
                     length: segment.lengthFraction,
@@ -63,7 +68,7 @@ struct TimeDialView: View {
 
             // Center text: serif 38 booked time + 12.5 "still booked"
             VStack(spacing: 2) {
-                Text(Format.duration(minutes: bookedMinutes))
+                Text(Format.duration(minutes: bookedMinutes(todayTasks)))
                     .font(.system(size: 38, weight: .semibold, design: .default))
                     .tracking(-0.3)
                 Text("still booked")
@@ -135,20 +140,23 @@ struct TimeDialView: View {
         }
     }
 
-    private var doneMinutes: Int {
+    /// Actual tracked time only — never the estimate. A task completed without ever being
+    /// started or timed has `actualMinutes == 0`, and should show as 0 done, not as however
+    /// long it was guessed to take.
+    private func doneMinutes(_ todayTasks: [TaskItem]) -> Int {
         todayTasks
             .filter { $0.status == .completed }
-            .reduce(0) { $0 + max($1.actualMinutes, $1.estimate ?? 0) }
+            .reduce(0) { $0 + $1.actualMinutes }
     }
 
-    private var bookedMinutes: Int {
+    private func bookedMinutes(_ todayTasks: [TaskItem]) -> Int {
         todayTasks
             .filter { $0.status != .completed && $0.status != .cancelled && $0.scheduledStart != nil }
             .reduce(0) { $0 + ($1.estimate ?? 0) }
     }
 
-    private var freeMinutes: Int {
-        max(0, (24 * 60) - doneMinutes - bookedMinutes)
+    private func freeMinutes(_ todayTasks: [TaskItem]) -> Int {
+        max(0, (24 * 60) - doneMinutes(todayTasks) - bookedMinutes(todayTasks))
     }
 
     private struct DaySegment {
@@ -160,7 +168,7 @@ struct TimeDialView: View {
     /// One arc per scheduled task, positioned at its own `scheduledStart` rather than stacked as
     /// aggregate totals from the top of the dial. The background track already reads as "free"
     /// wherever nothing is drawn on top of it, so no explicit free-time arc is needed.
-    private var taskSegments: [DaySegment] {
+    private func taskSegments(_ todayTasks: [TaskItem]) -> [DaySegment] {
         todayTasks.compactMap { task -> DaySegment? in
             guard let start = task.scheduledStart else { return nil }
             let end = task.scheduledEnd ?? start.addingTimeInterval(TimeInterval((task.estimate ?? 0) * 60))

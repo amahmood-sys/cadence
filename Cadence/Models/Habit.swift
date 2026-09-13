@@ -60,7 +60,13 @@ final class Habit {
     /// Delete rule lives here, not on `CheckIn.habit` — a check-in has no meaning without the
     /// habit it logs, unlike a task that outlives a deleted goal.
     @Relationship(deleteRule: .cascade, inverse: \CheckIn.habit)
-    var checkIns: [CheckIn] = []
+    var checkInsStorage: [CheckIn]?
+
+    /// CloudKit mirroring requires every to-many relationship to be Optional at the storage
+    /// layer; this keeps the non-optional array the rest of the app already relies on.
+    var checkIns: [CheckIn] {
+        checkInsStorage ?? []
+    }
 
     init(
         name: String,

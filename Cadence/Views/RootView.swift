@@ -9,20 +9,18 @@ struct RootView: View {
     @Query private var reminderRules: [ReminderRule]
     @State private var selection: Destination = .day
     @State private var calendarService = CalendarService()
-    @State private var sync = SyncService()
     @State private var undo = UndoCenter()
     @State private var focus = FocusSessionController()
     @State private var navigator = Navigator()
     @State private var capture = CaptureModel()
     @State private var showCapture = false
-    @State private var showGoalComposer = false
     @State private var showHabitComposer = false
 
     // Drives phase advancement from the root, so a session keeps moving when its screen is closed.
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     enum Destination: Hashable {
-        case day, schedule, goals, habits, reflect
+        case day, schedule, habits, reflect
     }
 
     var body: some View {
@@ -33,14 +31,16 @@ struct RootView: View {
             Tab("Schedule", systemImage: "tray.full", value: Destination.schedule) {
                 ScheduleView()
             }
-            Tab("Goals", systemImage: "target", value: Destination.goals) {
-                GoalsListView()
-            }
             Tab("Habits", systemImage: "flame", value: Destination.habits) {
                 HabitsListView()
             }
             Tab("Reflect", systemImage: "moon.stars", value: Destination.reflect) {
                 ReflectView()
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if AppContainer.isUsingFallbackStore {
+                fallbackStoreBanner
             }
         }
         // An overlay, not a safe-area inset — an inset here sits on top of the tab bar
@@ -67,9 +67,7 @@ struct RootView: View {
                 CaptureButton {
                     // Same button, different meaning per tab — it adds whatever that tab is
                     // a list of, rather than always meaning "capture a task".
-                    if selection == .goals {
-                        showGoalComposer = true
-                    } else if selection == .habits {
+                    if selection == .habits {
                         showHabitComposer = true
                     } else {
                         showCapture = true
@@ -83,9 +81,6 @@ struct RootView: View {
         .sheet(isPresented: $showCapture) {
             CaptureSheet(capture: capture)
         }
-        .sheet(isPresented: $showGoalComposer) {
-            GoalComposerView(goal: nil)
-        }
         .sheet(isPresented: $showHabitComposer) {
             HabitComposerView(habit: nil)
         }
@@ -97,7 +92,7 @@ struct RootView: View {
             set: { navigator.showSettings = $0 }
         )) {
             // Create the record on demand instead of showing an empty sheet if it's missing.
-            SettingsView(preferences: preferences.first ?? makePreferences(), sync: sync)
+            SettingsView(preferences: preferences.first ?? makePreferences())
         }
         .fullScreenCover(isPresented: Binding(
             get: { navigator.showFocusScreen },
@@ -112,7 +107,6 @@ struct RootView: View {
         // modifier never reaches the presented view — and a missing @Environment object is
         // a hard trap, not a warning.
         .environment(calendarService)
-        .environment(sync)
         .environment(undo)
         .environment(focus)
         .environment(navigator)
@@ -122,9 +116,7 @@ struct RootView: View {
             guard phase == .active else { return }
             focus.advanceIfNeeded()
             refillRandomReminders()
-            // Pull in whatever the other device wrote while this one was closed.
-            guard sync.isConfigured else { return }
-            sync.sync(context: context)
+            // Catches the widget up on whatever iCloud merged in while this device was closed.
             WidgetBridge.refresh(context: context)
         }
         .task {
@@ -133,12 +125,19 @@ struct RootView: View {
             await calendarService.requestAccess()
             calendarService.refresh(from: Date())
             refillRandomReminders()
-            // scenePhase's onChange does not fire for the very first launch, so a cold
-            // start was never syncing until the app was backgrounded and foregrounded once.
-            if sync.isConfigured {
-                sync.sync(context: context)
-            }
             WidgetBridge.refresh(context: context)
+        }
+        // Widgets and the Live Activity both hand back a `cadence://<host>` URL rather than
+        // deep-linking into specific model objects — there's nowhere stable to land a widget
+        // tap except "the right tab" (or the already-running focus screen), so host alone
+        // is enough to route.
+        .onOpenURL { url in
+            switch url.host {
+            case "today": selection = .day
+            case "reflect": selection = .reflect
+            case "focus": if focus.isActive { navigator.showFocusScreen = true }
+            default: break
+            }
         }
     }
 
@@ -156,6 +155,23 @@ struct RootView: View {
         for rule in reminderRules where rule.isEnabled && rule.repeatPattern == .random {
             NotificationService.scheduleReminderRule(rule)
         }
+    }
+
+    /// Shown for the whole session whenever `AppContainer` fell back to an in-memory store —
+    /// otherwise that state looks exactly like a normal, empty app, and everything typed
+    /// disappears without a trace the moment the app closes.
+    private var fallbackStoreBanner: some View {
+        Label {
+            Text("Nothing you enter right now will be saved. Restart Cadence to try loading your data again.")
+                .font(.caption)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.warning)
     }
 
     private func makePreferences() -> Preferences {

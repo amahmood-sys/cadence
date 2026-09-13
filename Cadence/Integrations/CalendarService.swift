@@ -43,10 +43,19 @@ final class CalendarService {
         let from = calendar.startOfDay(for: start)
         guard let to = calendar.date(byAdding: .day, value: days, to: from) else { return }
 
-        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
+        // Excludes Cadence's own calendar — otherwise a synced task reappears as a second,
+        // duplicate "busy" block pulled back from the very event this app wrote for it.
+        let readableCalendars = store.calendars(for: .event)
+            .filter { $0.calendarIdentifier != writeCalendarIdentifier }
+
+        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: readableCalendars)
         events = store.events(matching: predicate)
             .filter { !$0.isAllDay && $0.status != .canceled }
             .map { BusyInterval(start: $0.startDate, end: $0.endDate, title: $0.title ?? "Event", isCalendarEvent: true) }
+    }
+
+    private var writeCalendarIdentifier: String? {
+        UserDefaults.standard.string(forKey: Self.writeCalendarIdentifierKey)
     }
 
     func events(on day: Date) -> [BusyInterval] {
@@ -67,8 +76,7 @@ final class CalendarService {
             return nil
         }
 
-        if let id = UserDefaults.standard.string(forKey: Self.writeCalendarIdentifierKey),
-           let existing = store.calendar(withIdentifier: id) {
+        if let id = writeCalendarIdentifier, let existing = store.calendar(withIdentifier: id) {
             return existing
         }
 
@@ -129,6 +137,11 @@ final class CalendarService {
     /// the task is deleted or cancelled, or calendar sync is turned off.
     func removeEvent(for task: TaskItem) {
         guard let id = task.calendarEventID, let event = store.event(withIdentifier: id) else { return }
-        try? store.remove(event, span: .thisEvent, commit: true)
+        do {
+            try store.remove(event, span: .thisEvent, commit: true)
+            lastWriteError = nil
+        } catch {
+            lastWriteError = "Couldn't remove \"\(task.title)\" from the calendar: \(error.localizedDescription)"
+        }
     }
 }

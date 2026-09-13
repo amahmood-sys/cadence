@@ -7,3 +7,5 @@ DerivedData/
 
 # Claude Code project instructions — internal tooling config, not part of the app
 CLAUDE.md
+
+.build-release/

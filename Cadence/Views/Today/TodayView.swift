@@ -6,7 +6,6 @@ struct TodayView: View {
     @Environment(CalendarService.self) private var calendarService
     @Environment(UndoCenter.self) private var undo
     @Environment(FocusSessionController.self) private var session
-    @Query private var tasks: [TaskItem]
     @Query private var preferenceRecords: [Preferences]
 
     @State private var focusTask: TaskItem?
@@ -28,7 +27,6 @@ struct TodayView: View {
                     calendar: .current,
                     calendarService: calendarService,
                     onToggleComplete: { toggle($0) },
-                    onStartFocus: { focusTask = $0 },
                     onOpenDetail: { detailTask = $0 },
                     onDelete: { delete($0) }
                 )
@@ -86,12 +84,15 @@ struct TodayView: View {
         }
     }
 
-    /// Marks the task cancelled instead of removing it from the store. Sync never propagates
-    /// deletions (SyncService.merge only inserts/updates), so a hard delete here would just
-    /// reappear on the next pull from another device. Cancelled status is already filtered out
-    /// of every list on this screen, so it disappears just the same.
+    /// Marks the task cancelled instead of removing it from the store, so the undo toast below
+    /// can restore it. Cancelled status is already filtered out of every list on this screen,
+    /// so it disappears just the same.
     private func delete(_ task: TaskItem) {
         let previousStatus = task.status
+        // If this exact task has a focus session running, banking-and-clearing it here is what
+        // actually dismisses its Live Activity/Dynamic Island — the session has no way to
+        // notice its task got deleted out from under it otherwise.
+        session.discardIfTracking(task, context: context)
         withAnimation(.snappy(duration: 0.26)) {
             task.status = .cancelled
         }

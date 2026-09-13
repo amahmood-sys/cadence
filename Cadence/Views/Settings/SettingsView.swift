@@ -6,18 +6,14 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(CalendarService.self) private var calendarService
     @Bindable var preferences: Preferences
-    let sync: SyncService
     @Query(sort: \ReminderRule.createdAt, order: .reverse) private var reminderRules: [ReminderRule]
     @Query private var tasks: [TaskItem]
 
-    @State private var apiKey = ""
-    @State private var keySaved = false
-
-    // TODO: point this at the permanent, self-hosted URL before submitting — this needs to be
-    // the exact same address entered as the Privacy Policy URL in App Store Connect (5.1.1(i)
-    // requires both, and requires them to match).
-    static let privacyPolicyURL = URL(string: "https://example.com/cadence-privacy")!
+    // This same address must also be entered as the Privacy Policy URL in App Store Connect —
+    // 5.1.1(i) requires both, and requires them to match.
+    static let privacyPolicyURL = URL(string: "https://amahmood-sys.github.io/cadence-feedback/privacy.html")!
     @State private var showReminderComposer = false
+    @AppStorage(SyncSettings.iCloudSyncKey) private var iCloudSyncEnabled = true
 
     var body: some View {
         NavigationStack {
@@ -42,96 +38,6 @@ struct SettingsView: View {
                         step: 5
                     )
                 }
-
-                Section {
-                    Toggle("Use the AI layer", isOn: $preferences.aiEnabled)
-
-                    if preferences.aiEnabled {
-                        switch OnDeviceModel.availability {
-                        case .available:
-                            Label("Apple's on-device model is active — nothing leaves this device", systemImage: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        case .unavailable(let reason):
-                            Label(reason, systemImage: "info.circle")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    SecureField("DeepSeek API key", text: $apiKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    HStack {
-                        Button("Save key") {
-                            APIKeyStore.save(apiKey)
-                            apiKey = ""
-                            keySaved = true
-                        }
-                        .disabled(apiKey.trimmingCharacters(in: .whitespaces).isEmpty)
-                        Spacer()
-                        if APIKeyStore.hasKey {
-                            Button("Remove", role: .destructive) {
-                                APIKeyStore.clear()
-                                keySaved = false
-                            }
-                        }
-                    }
-                    if keySaved || APIKeyStore.hasKey {
-                        Label("Key stored in this device's Keychain — used as a fallback when the on-device model can't answer", systemImage: "lock.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Intelligence")
-                } footer: {
-                    Text("Cadence tries Apple's on-device model first, wherever it's available, at no cost and with nothing sent anywhere. A DeepSeek key is an optional fallback for older hardware. With neither, Cadence still parses dates, durations and priorities on device — capture and scheduling always work offline.")
-                }
-
-                Section {
-                    Toggle("Send today's reflection to the AI", isOn: $preferences.shareReflectionsWithAI)
-                    Toggle("Add scheduled tasks to your calendar", isOn: $preferences.calendarSyncEnabled)
-                        .onChange(of: preferences.calendarSyncEnabled) { _, enabled in
-                            if enabled {
-                                Task { await syncAllScheduledTasks() }
-                            } else {
-                                removeAllSyncedEvents()
-                            }
-                        }
-                    // A write failure here used to fail silently — this is the same kind of
-                    // "say so instead" fix as the missing-API-key label above.
-                    if preferences.calendarSyncEnabled, let error = calendarService.lastWriteError {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    // App Store Connect requires this same URL in the app's metadata — 5.1.1(i)
-                    // wants it linked here too, not just hosted somewhere.
-                    Link("Privacy Policy", destination: Self.privacyPolicyURL)
-                } header: {
-                    Text("Privacy")
-                } footer: {
-                    Text("""
-                    Stored on this device only: tasks, focus sessions, reflections, habits and preferences.
-
-                    Your reflection history never leaves this device. Trends across days — completion rates, \
-                    estimate accuracy, recurring themes — are counted here on the phone, and only those short \
-                    summaries are sent, never the entries they came from.
-
-                    Sent to DeepSeek when the AI layer is on: the text you type into quick capture, plus the \
-                    current date. Today's journal entry is sent only while the switch above is on, and only \
-                    when you tap Analyze.
-
-                    Calendar reading is always read-only, used only to avoid double-booking scheduled tasks — \
-                    Cadence never edits or deletes an event it didn't create.
-
-                    Turning on "Add scheduled tasks to your calendar" above creates a separate "Cadence" \
-                    calendar and writes a matching event there whenever a task gets a time — never into your \
-                    personal or work calendars. Turning it off removes every event Cadence created.
-                    """)
-                }
-
-                SyncSection(sync: sync)
 
                 Section("Notifications") {
                     Toggle("Task reminders", isOn: $preferences.notificationsEnabled)
@@ -160,6 +66,67 @@ struct SettingsView: View {
                             applyReflectionPrompt()
                         }
                     }
+                }
+
+                Section {
+                    Toggle("Use the AI layer", isOn: $preferences.aiEnabled)
+                        .disabled(!OnDeviceModel.isAvailable)
+
+                    switch OnDeviceModel.availability {
+                    case .available:
+                        if preferences.aiEnabled {
+                            Label("Active — nothing leaves this device", systemImage: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    case .unavailable(let reason):
+                        Label(reason, systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Intelligence")
+                } footer: {
+                    Text("Runs Apple's on-device model when available — private, free, no setup. Without it, capture still works fully offline.")
+                }
+
+                Section {
+                    Toggle("Send today's reflection to the AI", isOn: $preferences.shareReflectionsWithAI)
+                    Toggle("Add scheduled tasks to your calendar", isOn: $preferences.calendarSyncEnabled)
+                        .onChange(of: preferences.calendarSyncEnabled) { _, enabled in
+                            if enabled {
+                                Task { await syncAllScheduledTasks() }
+                            } else {
+                                removeAllSyncedEvents()
+                            }
+                        }
+                    // A write failure here used to fail silently — this is the same kind of
+                    // "say so instead" fix as the missing-API-key label above.
+                    if preferences.calendarSyncEnabled, let error = calendarService.lastWriteError {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    // App Store Connect requires this same URL in the app's metadata — 5.1.1(i)
+                    // wants it linked here too, not just hosted somewhere.
+                    Link("Privacy Policy", destination: Self.privacyPolicyURL)
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text("""
+                    Tasks, reflections, habits and preferences stay on this device. The AI layer runs \
+                    on-device too, so nothing you type ever leaves — reflections are only read on the tap \
+                    of Analyze, and only short trend summaries factor into later days.
+
+                    Calendar access is read-only, except for a separate "Cadence" calendar this app creates \
+                    for synced tasks. Your personal calendars are never touched.
+                    """)
+                }
+
+                Section {
+                    Toggle("iCloud Sync", isOn: $iCloudSyncEnabled)
+                } footer: {
+                    Text("Keeps tasks, habits and reflections current across your devices. Takes effect after restart.")
                 }
 
                 Section {
@@ -212,7 +179,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Quotes")
                 } footer: {
-                    Text("A quote at an unpredictable time during the window you set, once a day.")
+                    Text("One quote a day, at a random time in your window.")
                 }
 
                 Section {
@@ -239,7 +206,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Custom reminders")
                 } footer: {
-                    Text("Describe what you want in your own words and the AI turns it into a schedule.")
+                    Text("Describe one in your own words — AI turns it into a schedule.")
                 }
             }
             .navigationTitle("Settings")

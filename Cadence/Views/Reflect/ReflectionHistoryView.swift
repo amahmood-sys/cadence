@@ -25,10 +25,13 @@ struct ReflectionHistoryView: View {
                 if written.isEmpty {
                     emptyState
                 } else {
+                    // Read once — `trends` reruns two O(n) builds from scratch on every
+                    // access, and this screen reads it across three separate sections.
+                    let trends = trends
                     dayStrip
-                    summary
-                    completionTrend
-                    themes
+                    summary(trends)
+                    completionTrend(trends)
+                    themes(trends)
                     archive
                 }
             }
@@ -98,7 +101,7 @@ struct ReflectionHistoryView: View {
         }
     }
 
-    private var summary: some View {
+    private func summary(_ trends: ReflectionTrends) -> some View {
         HStack(spacing: 12) {
             stat("\(trends.reflectionCount)", written.count == 1 ? "entry" : "entries")
             if trends.streak >= 2 {
@@ -124,7 +127,7 @@ struct ReflectionHistoryView: View {
     }
 
     @ViewBuilder
-    private var completionTrend: some View {
+    private func completionTrend(_ trends: ReflectionTrends) -> some View {
         let weeks = trends.weeklyCompletion
         if weeks.count >= 2 {
             VStack(alignment: .leading, spacing: 12) {
@@ -161,7 +164,7 @@ struct ReflectionHistoryView: View {
     }
 
     @ViewBuilder
-    private var themes: some View {
+    private func themes(_ trends: ReflectionTrends) -> some View {
         if !trends.themes.isEmpty || !trends.estimationNotes.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeading(text: "Recurring")
@@ -223,6 +226,7 @@ struct ReflectionHistoryView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 

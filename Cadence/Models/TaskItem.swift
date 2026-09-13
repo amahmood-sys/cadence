@@ -118,11 +118,13 @@ final class TaskItem {
     var postponedCount: Int = 0
 
     @Relationship(deleteRule: .cascade, inverse: \FocusSessionRecord.task)
-    var focusSessions: [FocusSessionRecord] = []
+    var focusSessionsStorage: [FocusSessionRecord]?
 
-    /// The inverse and delete rule live on `Goal.tasks` — deleting a goal un-links its tasks
-    /// rather than deleting them, since the work they represent doesn't stop being real.
-    var goal: Goal?
+    /// CloudKit mirroring requires every to-many relationship to be Optional at the storage
+    /// layer; this keeps the non-optional array the rest of the app already relies on.
+    var focusSessions: [FocusSessionRecord] {
+        focusSessionsStorage ?? []
+    }
 
     /// The EventKit event mirroring this task's scheduled time, in the dedicated "Cadence"
     /// calendar — nil until the task has both a time and calendar-sync turned on.
