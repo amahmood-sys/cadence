@@ -11,7 +11,6 @@ struct TimeGutterView: View {
     let calendar: Calendar
     let calendarService: CalendarService?
     var onToggleComplete: (TaskItem) -> Void = { _ in }
-    var onStartFocus: (TaskItem) -> Void = { _ in }
     var onOpenDetail: (TaskItem) -> Void = { _ in }
     var onDelete: (TaskItem) -> Void = { _ in }
 
@@ -101,14 +100,13 @@ struct TimeGutterView: View {
                         Image(systemName: done ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(done ? Theme.moss : .secondary.opacity(0.5))
                             .font(.system(size: 20))
-                    case .play:
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(Theme.slate, in: Circle())
                     }
                 }
+                .accessibilityLabel(
+                    row.isFreeSlot
+                        ? "Book task into this slot"
+                        : (row.isCompleted ? "Mark \(row.title) incomplete" : "Mark \(row.title) complete")
+                )
             }
         }
         .padding(.vertical, row.isNextUp ? 14 : 12)
@@ -239,9 +237,9 @@ struct TimeGutterView: View {
             isNextUp: nextUp,
             isCompleted: done,
             isFreeSlot: false,
-            action: nextUp
-                ? .play(handler: { onStartFocus(task) })
-                : .checkbox(isCompleted: done, handler: { onToggleComplete(task) })
+            // Starting a focus session happens from the task's own full-screen view, not from
+            // a tap in this list — the circle here only ever marks the task complete.
+            action: .checkbox(isCompleted: done, handler: { onToggleComplete(task) })
         )
     }
 
@@ -318,42 +316,23 @@ struct TimeGutterView: View {
 
     // MARK: - Data
 
-    /// Marking a task done should gray it out in place, not erase it — but only for the rest of
-    /// the day it was finished on. Without the `completedAt` scoping, a task completed weeks ago
-    /// would resurface in "carried over"/"unscheduled" forever, since those lists have no other
-    /// date boundary to age it out.
-    private func isVisibleDespiteCompletion(_ task: TaskItem) -> Bool {
-        guard task.status == .completed, let completedAt = task.completedAt else { return false }
-        return calendar.isDate(completedAt, inSameDayAs: now)
+    /// The single source of truth for what counts as "today's work" — shared with `WidgetBridge`
+    /// so the Home Screen count and this list can't drift apart again the way they did before
+    /// `TodayWorkList` existed.
+    private var todayWorkList: TodayWorkList {
+        TodayWorkList(tasks: tasks, now: now, calendar: calendar)
     }
 
-    private func isShowable(_ task: TaskItem) -> Bool {
-        task.status != .cancelled && (task.status != .completed || isVisibleDespiteCompletion(task))
-    }
+    private var carriedOverTasks: [TaskItem] { todayWorkList.carriedOver }
 
-    private var carriedOverTasks: [TaskItem] {
-        tasks.filter { task in
-            guard let start = task.scheduledStart else { return false }
-            return start < calendar.startOfDay(for: now) && isShowable(task)
-        }
-    }
-
-    private var todayTasks: [TaskItem] {
-        let startOfDay = calendar.startOfDay(for: now)
-        return tasks.filter { task in
-            guard let start = task.scheduledStart else { return false }
-            return calendar.isDate(start, inSameDayAs: startOfDay) && isShowable(task)
-        }
-    }
+    private var todayTasks: [TaskItem] { todayWorkList.scheduledToday }
 
     private var todaysEvents: [BusyInterval] {
         calendarService?.events(on: now) ?? []
     }
 
     private var untimedTasks: [TaskItem] {
-        tasks
-            .filter { $0.scheduledStart == nil && isShowable($0) }
-            .sorted { $0.importance.rawValue > $1.importance.rawValue }
+        todayWorkList.untimedToday.sorted { $0.importance.rawValue > $1.importance.rawValue }
     }
 
     private var workdayStart: Date {
@@ -395,11 +374,10 @@ struct GutterRow {
 
     enum RowAction {
         case checkbox(isCompleted: Bool, handler: () -> Void)
-        case play(handler: () -> Void)
 
         var handler: () -> Void {
             switch self {
-            case .checkbox(_, let h), .play(let h):
+            case .checkbox(_, let h):
                 return h
             }
         }

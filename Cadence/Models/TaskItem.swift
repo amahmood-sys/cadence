@@ -122,10 +122,6 @@ final class TaskItem {
     /// CloudKit requires relationship properties to be optional; everything else reads this.
     var focusSessionsList: [FocusSessionRecord] { focusSessions ?? [] }
 
-    /// The inverse and delete rule live on `Goal.tasks` — deleting a goal un-links its tasks
-    /// rather than deleting them, since the work they represent doesn't stop being real.
-    var goal: Goal?
-
     /// The EventKit event mirroring this task's scheduled time, in the dedicated "Cadence"
     /// calendar — nil until the task has both a time and calendar-sync turned on.
     var calendarEventID: String?

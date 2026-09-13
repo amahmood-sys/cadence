@@ -58,7 +58,7 @@ final class Habit {
     var archived: Bool = false
 
     /// Delete rule lives here, not on `CheckIn.habit` — a check-in has no meaning without the
-    /// habit it logs, unlike a task that outlives a deleted goal.
+    /// habit it logs.
     @Relationship(deleteRule: .cascade, inverse: \CheckIn.habit)
     var checkIns: [CheckIn]? = []
     /// CloudKit requires relationship properties to be optional; everything else reads this.

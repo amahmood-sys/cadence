@@ -4,12 +4,10 @@ import FoundationModels
 /// Turns a free-text description into a validated `ReminderRule`. Reading an open-ended request
 /// like "ping me at random with something stoic in the evenings" needs a real model — there's no
 /// deterministic fallback the way task capture has `LocalTaskParser`. Apple's on-device model
-/// covers that now on eligible hardware with no key needed at all; a configured DeepSeek key is
-/// the fallback for everyone else. Every field either tier returns is still re-validated before
-/// a rule is built; nothing here is trusted blindly.
+/// covers this on eligible hardware with no key needed at all; on hardware without it, this
+/// feature is simply unavailable — every field it returns is still re-validated before a rule
+/// is built, but there's nothing to fall back to.
 struct ReminderInterpreter {
-    var client: AIClient?
-
     struct Proposal {
         var title: String
         var contentKind: ReminderContentKind
@@ -23,39 +21,30 @@ struct ReminderInterpreter {
 
     enum InterpreterError: LocalizedError {
         case couldNotUnderstand
-        case noAIAvailable
+        case noAIAvailable(String)
 
         var errorDescription: String? {
             switch self {
             case .couldNotUnderstand:
                 "Couldn't turn that into a reminder. Try naming a time or saying \"random\", and what it should say."
-            case .noAIAvailable:
-                "This needs either Apple's on-device model or a DeepSeek key in Settings — describing a reminder in your own words isn't something the deterministic parser can do."
+            case .noAIAvailable(let reason):
+                reason
             }
         }
     }
 
     func interpret(_ input: String, now: Date = Date(), calendar: Calendar = .current) async throws -> Proposal {
-        if OnDeviceModel.isAvailable {
-            do {
-                let response = try await OnDeviceModel.respond(
-                    instructions: Self.systemPrompt,
-                    prompt: Self.userPrompt(input: input, now: now, calendar: calendar),
-                    as: OnDeviceReminderResponse.self
-                )
-                return validate(response)
-            } catch {
-                // Falls through to the DeepSeek tier rather than giving up on-device unavailability.
+        guard case .available = OnDeviceModel.availability else {
+            guard case .unavailable(let reason) = OnDeviceModel.availability else {
+                throw InterpreterError.couldNotUnderstand
             }
+            throw InterpreterError.noAIAvailable(reason)
         }
 
-        guard let client else { throw InterpreterError.noAIAvailable }
-
-        let response = try await client.structured(
-            system: Self.systemPrompt,
-            user: Self.userPrompt(input: input, now: now, calendar: calendar),
-            schema: Self.schema,
-            as: Response.self
+        let response = try await OnDeviceModel.respond(
+            instructions: Self.systemPrompt,
+            prompt: Self.userPrompt(input: input, now: now, calendar: calendar),
+            as: OnDeviceReminderResponse.self
         )
         return validate(response)
     }
@@ -63,8 +52,7 @@ struct ReminderInterpreter {
     // MARK: - Validation
 
     /// The AI proposes; this decides. Every numeric field gets clamped into a valid range and
-    /// every enum gets checked against the real case list rather than trusted as typed — the same
-    /// validation regardless of which tier answered.
+    /// every enum gets checked against the real case list rather than trusted as typed.
     private func validate(_ response: some ReminderFields) -> Proposal {
         let repeatPattern = ReminderRepeat(rawValue: response.repeatPattern) ?? .daily
         let contentKind = ReminderContentKind(rawValue: response.contentKind) ?? .quote
@@ -132,48 +120,9 @@ struct ReminderInterpreter {
         Input: \(input)
         """
     }
-
-    private static let schema: [String: Any] = [
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-            "title", "content_kind", "message", "repeat", "hour", "minute",
-            "window_start_minutes", "window_end_minutes",
-        ],
-        "properties": [
-            "title": ["type": "string", "description": "Short label under 6 words."],
-            "content_kind": ["type": "string", "enum": ["quote", "custom"]],
-            "message": ["type": "string", "description": "The exact text to send, if content_kind is custom, else \"\"."],
-            "repeat": ["type": "string", "enum": ["daily", "weekdays", "random"]],
-            "hour": ["type": "integer", "description": "0–23, for daily/weekdays."],
-            "minute": ["type": "integer", "description": "0–59, for daily/weekdays."],
-            "window_start_minutes": ["type": "integer", "description": "Minutes from midnight, for random."],
-            "window_end_minutes": ["type": "integer", "description": "Minutes from midnight, for random."],
-        ],
-    ]
-
-    private struct Response: Decodable, ReminderFields {
-        let title: String
-        let contentKind: String
-        let message: String
-        let repeatPattern: String
-        let hour: Int
-        let minute: Int
-        let windowStartMinutes: Int
-        let windowEndMinutes: Int
-
-        enum CodingKeys: String, CodingKey {
-            case title, message, hour, minute
-            case contentKind = "content_kind"
-            case repeatPattern = "repeat"
-            case windowStartMinutes = "window_start_minutes"
-            case windowEndMinutes = "window_end_minutes"
-        }
-    }
 }
 
-/// The shape both AI tiers produce, so `validate` checks one way regardless of which model
-/// answered.
+/// The shape the on-device tier produces, matched against `validate`.
 private protocol ReminderFields {
     var title: String { get }
     var contentKind: String { get }

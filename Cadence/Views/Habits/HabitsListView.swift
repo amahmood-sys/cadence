@@ -104,6 +104,7 @@ struct HabitsListView: View {
                 .foregroundStyle(isChecked ? Color(hex: habit.colorHex) : Color.secondary)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(isChecked ? "Mark \(habit.name) not done today" : "Mark \(habit.name) done today")
     }
 
     private func isCheckedToday(_ habit: Habit) -> Bool {

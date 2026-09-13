@@ -1,9 +1,9 @@
 import Foundation
 import FoundationModels
 
-/// Apple's on-device model — free, private, no key, no network call. Tried before the
-/// DeepSeek client everywhere an AI feature exists, so every user gets working AI with zero
-/// setup on eligible hardware; `LocalTaskParser`'s deterministic fallback still covers the rest.
+/// Apple's on-device model — free, private, no key, no network call. The only AI tier in the
+/// app, tried everywhere an AI feature exists; `LocalTaskParser`'s deterministic fallback still
+/// covers task capture on hardware where this isn't available.
 enum OnDeviceModel {
     enum Availability {
         case available

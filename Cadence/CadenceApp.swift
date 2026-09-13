@@ -24,10 +24,11 @@ enum AppContainer {
     /// somewhere shared to live; it's unrelated to CloudKit sync below.
     static let appGroupID = "group.com.aayanmahmood.cadence"
 
-    /// Set when store creation fails and the app fell back to an in-memory-only store — nothing
-    /// typed this launch will be saved. Checked by `RootView` to surface a banner instead of
-    /// failing silently, same rule this app applies to AI failures.
-    private(set) static var didFallBackToMemory = false
+    /// True only when the real store failed to load and `shared` fell back to an in-memory
+    /// container. Nothing typed this session will survive it ending — `RootView` shows a
+    /// standing warning whenever this is true, so that state is never silently mistaken for
+    /// "no data yet."
+    private(set) static var isUsingFallbackStore = false
 
     static let shared: ModelContainer = {
         let schema = Schema([
@@ -36,10 +37,11 @@ enum AppContainer {
             Reflection.self,
             Preferences.self,
             ReminderRule.self,
-            Goal.self,
             Habit.self,
             CheckIn.self,
         ])
+
+        let cloudKit: ModelConfiguration.CloudKitDatabase = SyncSettings.iCloudSyncEnabled ? .automatic : .none
 
         let config: ModelConfiguration
         if let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
@@ -48,10 +50,10 @@ enum AppContainer {
             config = ModelConfiguration(
                 schema: schema,
                 url: library.appending(path: "Cadence.store"),
-                cloudKitDatabase: .automatic
+                cloudKitDatabase: cloudKit
             )
         } else {
-            config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .automatic)
+            config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: cloudKit)
         }
 
         do {
@@ -59,9 +61,21 @@ enum AppContainer {
         } catch {
             // A corrupt or migration-incompatible store would otherwise brick launch with no
             // recovery path; fall back to memory so the user can still capture work today.
-            didFallBackToMemory = true
-            let fallback = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            isUsingFallbackStore = true
+            let fallback = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
             return try! ModelContainer(for: schema, configurations: [fallback])
         }
     }()
+}
+
+/// Whether this device mirrors its store to iCloud. Read once, at `AppContainer.shared`'s
+/// construction, so it lives outside SwiftData entirely — the model container itself can't
+/// store the setting that decides how the model container gets built.
+enum SyncSettings {
+    static let iCloudSyncKey = "cadence.iCloudSyncEnabled"
+
+    /// Defaults to on, matching the behavior before this switch existed.
+    static var iCloudSyncEnabled: Bool {
+        UserDefaults.standard.object(forKey: iCloudSyncKey) as? Bool ?? true
+    }
 }

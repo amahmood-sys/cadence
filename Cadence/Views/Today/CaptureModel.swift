@@ -16,7 +16,6 @@ struct Proposal {
     var skipScheduling = false
     var importance: Importance
     var category: TaskCategory
-    var goal: Goal?
     var notes: String = ""
     /// Set when the user picks their own date and time, overriding the suggested slots.
     var customStart: Date?
@@ -71,15 +70,7 @@ final class CaptureModel {
         let history = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
         let profile = ProductivityProfile.build(from: history)
 
-        let key = preferences.aiEnabled ? APIKeyStore.load() : ""
-        // The AI toggle being on with no key stored used to fail silently, which just looked
-        // like the AI doing nothing. Say so instead.
-        let missingKey = preferences.aiEnabled && key.isEmpty
-            ? "No API key saved on this device. Add one in Settings to turn on the AI layer."
-            : nil
-
         let interpreter = TaskInterpreter(
-            client: key.isEmpty ? nil : AIClient(apiKey: key),
             aiEnabled: preferences.aiEnabled,
             workdayStartMinutes: preferences.workdayStartMinutes,
             workdayEndMinutes: preferences.workdayEndMinutes
@@ -125,7 +116,7 @@ final class CaptureModel {
             estimateNote: personalized.isPersonalized
                 ? profile.biasDescription(for: parsed.category)
                 : nil,
-            aiFailure: outcome.aiFailure ?? missingKey
+            aiFailure: outcome.aiFailure
         )
     }
 
@@ -185,7 +176,6 @@ final class CaptureModel {
         task.source = .naturalLanguage
         task.userAdjustedEstimate = proposal.userChangedDuration
         task.estimate = proposal.hasDuration ? proposal.durationMinutes : nil
-        task.goal = proposal.goal
 
         if let start = proposal.chosenStart, let end = proposal.chosenEnd {
             task.schedule(start: start, end: end)

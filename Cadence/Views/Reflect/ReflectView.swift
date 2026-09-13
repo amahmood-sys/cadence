@@ -9,7 +9,6 @@ struct ReflectView: View {
 
     @State private var isAnalyzing = false
     @State private var analysisError: String?
-    @State private var showQuotes = false
     @State private var editing: Reflection?
     @State private var viewing: Reflection?
 
@@ -62,9 +61,12 @@ struct ReflectView: View {
                     // Derived block and analysis
                     if eveningDone { analysisSection }
 
-                    // Weekly trends and stats, computed entirely on device
-                    if !trends.weeklyCompletion.isEmpty { weeklyCompletionSection }
-                    statsRow
+                    // Weekly trends and stats, computed entirely on device. Read once here
+                    // rather than as a computed property — `trends` reruns two O(n) builds
+                    // from scratch on every access, and this section reads it three times.
+                    let trends = trends
+                    if !trends.weeklyCompletion.isEmpty { weeklyCompletionSection(trends) }
+                    statsRow(trends)
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 16)
@@ -72,7 +74,6 @@ struct ReflectView: View {
             }
             .background(Theme.canvas)
         }
-        .sheet(isPresented: $showQuotes) { QuotesView() }
         .sheet(item: $editing) { reflection in
             ReflectionEntryView(reflection: reflection) {
                 if reflection.kind == .evening { analyze(reflection) }
@@ -131,6 +132,7 @@ struct ReflectView: View {
                     }
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -165,7 +167,7 @@ struct ReflectView: View {
                     section("Tomorrow", entry.tomorrowText)
 
                     if entry.analysisWasLocal {
-                        Text("Written on device. Add an API key in Settings for a fuller read.")
+                        Text("Written on device, without AI — turn on the AI layer in Settings for a fuller read.")
                             .font(.system(size: 12, weight: .regular, design: .rounded))
                             .foregroundStyle(.tertiary)
                     }
@@ -210,7 +212,7 @@ struct ReflectView: View {
         )
     }
 
-    private var weeklyCompletionSection: some View {
+    private func weeklyCompletionSection(_ trends: ReflectionTrends) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("WEEKLY COMPLETION")
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -253,7 +255,7 @@ struct ReflectView: View {
         }
     }
 
-    private var statsRow: some View {
+    private func statsRow(_ trends: ReflectionTrends) -> some View {
         HStack(spacing: 0) {
             statItem(value: "\(trends.streak)", label: "DAY STREAK")
             Spacer()
@@ -350,8 +352,7 @@ struct ReflectView: View {
             // The reflection-sharing toggle governs any model seeing today's journal text at
             // all, on-device or not — not just whether it crosses the network.
             let sharingAllowed = preferences.aiEnabled && preferences.shareReflectionsWithAI
-            let key = sharingAllowed ? APIKeyStore.load() : ""
-            let analyzer = ReflectionAnalyzer(client: key.isEmpty ? nil : AIClient(apiKey: key), aiEnabled: sharingAllowed)
+            let analyzer = ReflectionAnalyzer(aiEnabled: sharingAllowed)
 
             let result = await analyzer.analyze(
                 reflection: reflection,
@@ -369,8 +370,6 @@ struct ReflectView: View {
 
             if let failure = result.failure {
                 analysisError = failure
-            } else if preferences.aiEnabled, preferences.shareReflectionsWithAI, key.isEmpty {
-                analysisError = "No API key saved on this device. Add one in Settings to turn on the AI layer."
             } else if result.wasLocal, preferences.aiEnabled, !preferences.shareReflectionsWithAI {
                 analysisError = "Journal text stayed on device. Allow sharing today's reflection in Settings to include it."
             }

@@ -3,7 +3,7 @@ import UIKit
 import CloudKit
 import CoreData
 
-/// Tasks, reflections, focus sessions, goals, habits, and preferences all sync automatically
+/// Tasks, reflections, focus sessions, habits, and preferences all sync automatically
 /// through the user's private iCloud account — SwiftData's CloudKit mirroring runs in the
 /// background the moment `AppContainer` opens, with no file to pick and nothing to turn on here.
 /// This section is status, not controls: the same "no silent degradation" rule this app applies
@@ -125,7 +125,7 @@ struct CloudSyncSection: View {
             Text("Sync")
         } footer: {
             Text("""
-            Cadence keeps your tasks, reflections, focus sessions, goals, and habits synced \
+            Cadence keeps your tasks, reflections, focus sessions, and habits synced \
             automatically through your private iCloud account. Nothing to set up — just stay \
             signed into iCloud on each device.
             """)

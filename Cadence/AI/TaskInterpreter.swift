@@ -3,16 +3,14 @@ import FoundationModels
 
 /// Turns a natural-language capture into a validated `ParsedTask`.
 ///
-/// Three tiers, tried in order: Apple's on-device model (free, private, no setup, works on
-/// eligible hardware), then a configured DeepSeek key (for older hardware or a different
-/// model), then `LocalTaskParser` alone. Every tier's output goes through the same `merge`
-/// validation before it's trusted — the AI never gets a shortcut around "code decides" just
-/// because the model changed.
+/// Two tiers, tried in order: Apple's on-device model (free, private, no setup, works on
+/// eligible hardware), then `LocalTaskParser` alone. Every tier's output goes through the same
+/// `merge` validation before it's trusted — the AI never gets a shortcut around "code decides"
+/// just because the model changed.
 struct TaskInterpreter {
     var localParser = LocalTaskParser()
-    var client: AIClient?
-    /// The "Use the AI layer" switch in Settings — a master off switch over both tiers, not just
-    /// the DeepSeek one. Defaults true so existing call sites keep their current behavior.
+    /// The "Use the AI layer" switch in Settings. Defaults true so existing call sites keep
+    /// their current behavior.
     var aiEnabled: Bool = true
     var calendar: Calendar = .current
     var workdayStartMinutes = 9 * 60
@@ -27,59 +25,44 @@ struct TaskInterpreter {
 
     func interpret(_ input: String, now: Date = Date()) async -> Outcome {
         let local = localParser.parse(input, now: now)
+        guard aiEnabled else { return Outcome(parsed: local) }
 
-        if aiEnabled, OnDeviceModel.isAvailable {
-            do {
-                let response = try await OnDeviceModel.respond(
-                    instructions: Self.systemPrompt,
-                    prompt: Self.userPrompt(
-                        input: input, now: now, calendar: calendar,
-                        workdayStartMinutes: workdayStartMinutes, workdayEndMinutes: workdayEndMinutes
-                    ),
-                    as: OnDeviceResponse.self
-                )
-                return Outcome(parsed: merge(response, into: local, now: now))
-            } catch {
-                // Falls through to the DeepSeek tier below rather than giving up — the on-device
-                // model can be genuinely unavailable mid-session (e.g. still downloading).
-            }
+        guard case .available = OnDeviceModel.availability else {
+            guard case .unavailable(let reason) = OnDeviceModel.availability else { return Outcome(parsed: local) }
+            return Outcome(parsed: local, aiFailure: reason)
         }
 
-        guard let client else { return Outcome(parsed: local) }
-
         do {
-            let response = try await client.structured(
-                system: Self.systemPrompt,
-                user: Self.userPrompt(
-                    input: input,
-                    now: now,
-                    calendar: calendar,
-                    workdayStartMinutes: workdayStartMinutes,
-                    workdayEndMinutes: workdayEndMinutes
+            let response = try await OnDeviceModel.respond(
+                instructions: Self.systemPrompt,
+                prompt: Self.userPrompt(
+                    input: input, now: now, calendar: calendar,
+                    workdayStartMinutes: workdayStartMinutes, workdayEndMinutes: workdayEndMinutes
                 ),
-                schema: Self.schema,
-                as: Response.self
+                as: OnDeviceResponse.self
             )
             return Outcome(parsed: merge(response, into: local, now: now))
         } catch {
             return Outcome(
                 parsed: local,
-                aiFailure: (error as? AIError)?.errorDescription ?? error.localizedDescription
+                aiFailure: (error as? OnDeviceModel.ModelError)?.errorDescription ?? error.localizedDescription
             )
         }
     }
 
     // MARK: - Validation
 
-    /// Both AI tiers return this shape — one merge/validation path regardless of which model
-    /// answered, so "AI proposes, code decides" doesn't quietly depend on which tier fired.
+    /// The AI tier returns this shape — validated the same way regardless, so "AI proposes,
+    /// code decides" doesn't quietly depend on the model answering cleanly.
     private func merge(_ response: some TaskInterpretationFields, into local: ParsedTask, now: Date) -> ParsedTask {
         var result = local
         result.source = .ai
 
-        let title = response.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !title.isEmpty { result.title = title }
-
+        // The title always comes from the deterministic local parse, never from the model —
+        // a short or ambiguous input ("hi") gives a small on-device model nothing to latch
+        // onto, and it has been observed echoing this very prompt's own title-extraction
+        // example back as the answer instead of admitting it doesn't know. The AI's job here
+        // is analysis (date, duration, category, ...), not naming the task.
         if let day = validDay(response.date, now: now) {
             result.scheduledDay = day
         }
@@ -147,11 +130,9 @@ struct TaskInterpreter {
     // MARK: - Prompt
 
     private static let systemPrompt = """
-    You turn one line of natural language into a single scheduled task for a personal \
-    productivity app.
-
-    Extract the task itself and keep scheduling words out of the title: "Make an app tomorrow" \
-    is the task "Make an app" on tomorrow's date, not a task called "Make an app tomorrow".
+    You turn one line of natural language into scheduling details for a single task in a \
+    personal productivity app. The task's title is decided elsewhere by other code — you are
+    only analyzing the input, never renaming or rephrasing the task itself.
 
     Resolve every relative date against the current date given in the message. Use "" for any \
     field the input does not specify — never guess a date or time the person did not give you.
@@ -194,68 +175,10 @@ struct TaskInterpreter {
         """
     }
 
-    private static let schema: [String: Any] = [
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-            "title", "date", "time", "part_of_day", "deadline", "duration_minutes",
-            "duration_explicit", "importance", "category", "recurrence",
-            "needs_clarification", "clarification_question", "confidence",
-        ],
-        "properties": [
-            "title": ["type": "string", "description": "The task itself, with date and time words removed."],
-            "date": ["type": "string", "description": "Day to do the task as YYYY-MM-DD, or \"\"."],
-            "time": ["type": "string", "description": "Specific start time as HH:mm in 24-hour form, or \"\"."],
-            "part_of_day": [
-                "type": "string",
-                "enum": ["", "morning", "afternoon", "evening", "night"],
-                "description": "Rough time window when no specific time was given.",
-            ],
-            "deadline": ["type": "string", "description": "Hard due date as YYYY-MM-DD, or \"\"."],
-            "duration_minutes": ["type": "integer", "description": "Estimated working time, between 5 and 480."],
-            "duration_explicit": ["type": "boolean", "description": "True only if the input stated a duration."],
-            "importance": ["type": "integer", "enum": [1, 2, 3, 4], "description": "1 low, 2 normal, 3 high, 4 critical."],
-            "category": [
-                "type": "string",
-                "enum": TaskCategory.allCases.map(\.rawValue),
-            ],
-            "recurrence": ["type": "string", "description": "Plain-language recurrence if stated, else \"\"."],
-            "needs_clarification": ["type": "boolean"],
-            "clarification_question": ["type": "string", "description": "One short question, or \"\"."],
-            "confidence": ["type": "number", "description": "0 to 1 confidence in this reading."],
-        ],
-    ]
-
-    private struct Response: Decodable, TaskInterpretationFields {
-        let title: String
-        let date: String
-        let time: String
-        let partOfDay: String
-        let deadline: String
-        let durationMinutes: Int
-        let durationExplicit: Bool
-        let importance: Int
-        let category: String
-        let recurrence: String
-        let needsClarification: Bool
-        let clarificationQuestion: String
-        let confidence: Double
-
-        enum CodingKeys: String, CodingKey {
-            case title, date, time, deadline, importance, category, recurrence, confidence
-            case partOfDay = "part_of_day"
-            case durationMinutes = "duration_minutes"
-            case durationExplicit = "duration_explicit"
-            case needsClarification = "needs_clarification"
-            case clarificationQuestion = "clarification_question"
-        }
-    }
 }
 
-/// The shape both AI tiers produce, so `TaskInterpreter.merge` validates one way regardless of
-/// which model answered.
+/// The shape the on-device tier produces, matched against `TaskInterpreter.merge`.
 private protocol TaskInterpretationFields {
-    var title: String { get }
     var date: String { get }
     var time: String { get }
     var partOfDay: String { get }
@@ -271,12 +194,10 @@ private protocol TaskInterpretationFields {
 }
 
 /// Apple's on-device model fills this in directly via guided generation — `@Guide` constrains
-/// the shape (and, for duration, the numeric range) at generation time, stronger than DeepSeek's
-/// "asked nicely in the prompt" JSON mode. `merge` still re-validates everything regardless.
+/// the shape (and, for duration, the numeric range) at generation time. `merge` still
+/// re-validates everything regardless.
 @Generable
 private struct OnDeviceResponse: TaskInterpretationFields {
-    @Guide(description: "The task itself, with date and time words removed.")
-    var title: String
     @Guide(description: "Day to do the task as YYYY-MM-DD, or empty.")
     var date: String
     @Guide(description: "Specific start time as HH:mm in 24-hour form, or empty.")

@@ -6,5 +6,23 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<!-- No custom cryptography — only HTTPS and CloudKit's own encryption, both exempt.
+	     Declaring this here skips the export-compliance question on every future upload. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- Widgets and the focus Live Activity link back into the app with cadence://<host> URLs;
+	     without this registration those taps had nowhere to go. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>cadence</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Required for the running-focus-session Live Activity / Dynamic Island. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 </dict>
 </plist>

@@ -130,9 +130,8 @@ struct DaySummary {
 /// Produces the reflection read-back. The factual half is computed on device and handed to the
 /// model as ground truth; the model supplies interpretation and a next step.
 struct ReflectionAnalyzer {
-    var client: AIClient?
-    /// The "Use the AI layer" switch in Settings — a master off switch over both tiers, not just
-    /// the DeepSeek one. Defaults true so existing call sites keep their current behavior.
+    /// The "Use the AI layer" switch in Settings. Defaults true so existing call sites keep
+    /// their current behavior.
     var aiEnabled: Bool = true
 
     struct Result {
@@ -159,39 +158,30 @@ struct ReflectionAnalyzer {
             wasLocal: true
         )
 
-        if aiEnabled, OnDeviceModel.isAvailable {
-            do {
-                let response = try await OnDeviceModel.respond(
-                    instructions: Self.systemPrompt,
-                    prompt: Self.userPrompt(reflection: reflection, summary: summary, derivedTrends: derivedTrends),
-                    as: OnDeviceReflectionResponse.self
-                )
-                return merge(response, local: local)
-            } catch {
-                // Falls through to the DeepSeek tier rather than giving up on-device unavailability.
-            }
+        guard aiEnabled else { return local }
+
+        guard case .available = OnDeviceModel.availability else {
+            guard case .unavailable(let reason) = OnDeviceModel.availability else { return local }
+            var failed = local
+            failed.failure = reason
+            return failed
         }
 
-        guard let client else { return local }
-
         do {
-            let response = try await client.structured(
-                system: Self.systemPrompt,
-                user: Self.userPrompt(reflection: reflection, summary: summary, derivedTrends: derivedTrends),
-                schema: Self.schema,
-                maxTokens: 900,
-                as: Response.self
+            let response = try await OnDeviceModel.respond(
+                instructions: Self.systemPrompt,
+                prompt: Self.userPrompt(reflection: reflection, summary: summary, derivedTrends: derivedTrends),
+                as: OnDeviceReflectionResponse.self
             )
             return merge(response, local: local)
         } catch {
             var failed = local
-            failed.failure = (error as? AIError)?.errorDescription ?? error.localizedDescription
+            failed.failure = (error as? OnDeviceModel.ModelError)?.errorDescription ?? error.localizedDescription
             return failed
         }
     }
 
-    /// Both AI tiers return this shape, so a blank field falls back to the on-device text the
-    /// same way regardless of which model answered.
+    /// The AI tier returns this shape; a blank field falls back to the on-device text.
     private func merge(_ response: some ReflectionFields, local: Result) -> Result {
         Result(
             snapshot: response.snapshot.isEmpty ? local.snapshot : response.snapshot,
@@ -320,31 +310,9 @@ struct ReflectionAnalyzer {
         return sections.joined(separator: "\n\n")
     }
 
-    private static let schema: [String: Any] = [
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["snapshot", "went_well", "learned", "tomorrow"],
-        "properties": [
-            "snapshot": ["type": "string", "description": "Neutral description of what happened today."],
-            "went_well": ["type": "string", "description": "Something real that went well. Never invented."],
-            "learned": ["type": "string", "description": "What today suggests, or an honest statement that there is not enough data yet."],
-            "tomorrow": ["type": "string", "description": "One or two small, concrete next steps."],
-        ],
-    ]
-
-    private struct Response: Decodable, ReflectionFields {
-        let snapshot: String
-        let wentWell: String
-        let learned: String
-        let tomorrow: String
-
-        enum CodingKeys: String, CodingKey {
-            case snapshot, learned, tomorrow
-            case wentWell = "went_well"
-        }
-    }
 }
 
+/// The shape the on-device tier produces, matched against `ReflectionAnalyzer.merge`.
 private protocol ReflectionFields {
     var snapshot: String { get }
     var wentWell: String { get }

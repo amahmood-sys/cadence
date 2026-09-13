@@ -25,7 +25,7 @@ struct ReminderComposerView: View {
 
     private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
     private var aiAvailable: Bool {
-        preferences.aiEnabled && (OnDeviceModel.isAvailable || APIKeyStore.hasKey)
+        preferences.aiEnabled && OnDeviceModel.isAvailable
     }
 
     var body: some View {
@@ -64,7 +64,7 @@ struct ReminderComposerView: View {
                 Text("Describe the reminder")
             } footer: {
                 if !aiAvailable {
-                    Text("This needs Apple's on-device model or an AI key saved in Settings — set this up manually below instead.")
+                    Text("This needs Apple's on-device model, which isn't available on this device — set this up manually below instead.")
                 }
             }
 
@@ -107,9 +107,7 @@ struct ReminderComposerView: View {
         defer { isThinking = false }
 
         do {
-            let key = APIKeyStore.load()
-            let interpreter = ReminderInterpreter(client: key.isEmpty ? nil : AIClient(apiKey: key))
-            proposal = try await interpreter.interpret(text)
+            proposal = try await ReminderInterpreter().interpret(text)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

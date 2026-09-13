@@ -71,6 +71,7 @@ struct HabitGridView: View {
         .buttonStyle(.plain)
         .disabled(isFuture)
         .opacity(isFuture ? 0.35 : 1)
+        .accessibilityLabel(dayAccessibilityLabel(date))
     }
 
     private func monthDates(for month: Date) -> [Date?] {
@@ -99,7 +100,7 @@ struct HabitGridView: View {
                             if let date {
                                 yearCell(date)
                             } else {
-                                Color.clear.frame(width: 11, height: 11)
+                                Color.clear.frame(width: 13, height: 13)
                             }
                         }
                     }
@@ -114,13 +115,14 @@ struct HabitGridView: View {
         return Button {
             onTapDay(date)
         } label: {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(cellColor(for: date))
-                .frame(width: 11, height: 11)
+                .frame(width: 13, height: 13)
         }
         .buttonStyle(.plain)
         .disabled(isFuture)
         .opacity(isFuture ? 0.35 : 1)
+        .accessibilityLabel(dayAccessibilityLabel(date))
     }
 
     /// Weeks spanning the given year, Sunday-first, aligned so every week is a full 7 days —
@@ -166,5 +168,13 @@ struct HabitGridView: View {
         // `Theme.surface`. An empty cell in that color was invisible against its own card.
         guard level > 0 else { return Theme.canvas }
         return Color(hex: habit.colorHex).opacity(0.25 + 0.75 * level)
+    }
+
+    /// VoiceOver otherwise announces these cells as an unlabeled "button" — no date, no
+    /// check-in state.
+    private func dayAccessibilityLabel(_ date: Date) -> String {
+        let day = date.formatted(date: .abbreviated, time: .omitted)
+        let logged = checkIns[calendar.startOfDay(for: date)] != nil
+        return logged ? "\(day), logged" : "\(day), not logged"
     }
 }

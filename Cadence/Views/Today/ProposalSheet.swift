@@ -8,9 +8,6 @@ import SwiftData
 /// menu in place. There is deliberately no edit mode: hiding three one-tap corrections behind
 /// a button made the AI's guesses feel more fixed than they are.
 struct ProposalSheet: View {
-    @Query(filter: #Predicate<Goal> { $0.statusRaw == "active" }, sort: \Goal.title)
-    private var activeGoals: [Goal]
-
     @Binding var proposal: Proposal
     var onApprove: () -> Void
     var onReject: () -> Void
@@ -57,9 +54,6 @@ struct ProposalSheet: View {
                             durationChip
                             importanceChip
                             categoryChip
-                            if !activeGoals.isEmpty {
-                                goalChip
-                            }
                         }
 
                         // Deadline and notes
@@ -177,34 +171,6 @@ struct ProposalSheet: View {
             }
         } label: {
             chipLabel(proposal.category.label, system: proposal.category.symbol)
-        }
-    }
-
-    private var goalChip: some View {
-        Menu {
-            Button {
-                proposal.goal = nil
-            } label: {
-                if proposal.goal == nil {
-                    Label("No goal", systemImage: "checkmark")
-                } else {
-                    Text("No goal")
-                }
-            }
-            Divider()
-            ForEach(activeGoals) { goal in
-                Button {
-                    proposal.goal = goal
-                } label: {
-                    if goal.id == proposal.goal?.id {
-                        Label(goal.title, systemImage: "checkmark")
-                    } else {
-                        Text(goal.title)
-                    }
-                }
-            }
-        } label: {
-            chipLabel(proposal.goal?.title ?? "No goal", system: "target")
         }
     }
 

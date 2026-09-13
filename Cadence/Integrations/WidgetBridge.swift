@@ -8,9 +8,9 @@ enum WidgetBridge {
     static func refresh(context: ModelContext, now: Date = Date()) {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
 
-        // Shared with TodayView and PlanView, so the widget's count of "today" can never
-        // drift from the app's again — it previously undercounted an untimed task completed
-        // today, since its own filter required `status.isOpen`, which a completed task fails.
+        // Shared with TimeGutterView, so the widget's count of "today" can never drift from
+        // the app's again — it previously undercounted an untimed task completed today, since
+        // its own filter required `status.isOpen`, which a completed task fails.
         let today = TodayWorkList(tasks: tasks, now: now).all
 
         let entries = today
