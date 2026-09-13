@@ -21,6 +21,18 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Appearance") {
+                    ThemePickerGrid(selection: Binding(
+                        get: { preferences.theme },
+                        set: { newValue in
+                            preferences.theme = newValue
+                            ThemeManager.shared.selected = newValue
+                            persist()
+                        }
+                    ))
+                    .padding(.vertical, 4)
+                }
+
                 Section("Working hours") {
                     Stepper(
                         "Start at \(timeLabel(preferences.workdayStartMinutes))",
