@@ -119,13 +119,21 @@ struct RootView: View {
             // Catches the widget up on whatever iCloud merged in while this device was closed.
             WidgetBridge.refresh(context: context)
         }
+        .onChange(of: preferences.first?.themeRawValue) { _, _ in
+            applyTheme()
+        }
         .task {
             ensurePreferences()
+            applyTheme()
             await NotificationService.requestAuthorization()
             await calendarService.requestAccess()
             calendarService.refresh(from: Date())
             refillRandomReminders()
+            // Sync used to run here too, gated on a manually-picked file — CloudKit mirrors
+            // in the background on its own now, no explicit trigger needed.
             WidgetBridge.refresh(context: context)
+            UserDefaults.standard.removeObject(forKey: "cadence.sync.bookmark")
+            UserDefaults.standard.removeObject(forKey: "cadence.sync.lastSynced")
         }
         // Widgets and the Live Activity both hand back a `cadence://<host>` URL rather than
         // deep-linking into specific model objects — there's nowhere stable to land a widget
@@ -185,5 +193,9 @@ struct RootView: View {
         guard preferences.isEmpty else { return }
         context.insert(Preferences())
         try? context.save()
+    }
+
+    private func applyTheme() {
+        ThemeManager.shared.selected = preferences.first?.theme ?? .slate
     }
 }

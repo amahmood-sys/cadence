@@ -21,7 +21,7 @@ struct HabitDetailView: View {
     private let calendar = Calendar.current
 
     private var checkInsByDay: [Date: CheckIn] {
-        Dictionary(uniqueKeysWithValues: habit.checkIns.map { (calendar.startOfDay(for: $0.date), $0) })
+        Dictionary(uniqueKeysWithValues: habit.checkInsList.map { (calendar.startOfDay(for: $0.date), $0) })
     }
 
     var body: some View {
@@ -149,7 +149,7 @@ struct HabitDetailView: View {
 
     @ViewBuilder
     private var recentNotes: some View {
-        let notes = habit.checkIns
+        let notes = habit.checkInsList
             .filter { !$0.note.isEmpty }
             .sorted { $0.date > $1.date }
             .prefix(5)

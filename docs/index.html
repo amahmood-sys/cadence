@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence Privacy Policy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --paper: #F6F3EC;
+    --paper-raised: #FDFCF9;
+    --ink: #23262B;
+    --ink-secondary: #5B5F57;
+    --ink-tertiary: #8A8D85;
+    --slate: #4B5D73;
+    --slate-wash: rgba(75, 93, 115, 0.08);
+    --moss: #4E6152;
+    --moss-wash: rgba(78, 97, 82, 0.08);
+    --warning: #9E5747;
+    --warning-wash: rgba(158, 87, 71, 0.09);
+    --hairline: rgba(35, 38, 43, 0.12);
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --sans: "Public Sans", -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #1B1E23;
+      --paper-raised: #22262C;
+      --ink: #EDEAE2;
+      --ink-secondary: #A8AB9F;
+      --ink-tertiary: #6C7068;
+      --slate: #8FA3BC;
+      --slate-wash: rgba(143, 163, 188, 0.12);
+      --moss: #93AB8F;
+      --moss-wash: rgba(147, 171, 143, 0.1);
+      --warning: #D08A78;
+      --warning-wash: rgba(208, 138, 120, 0.12);
+      --hairline: rgba(237, 234, 226, 0.14);
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 72px 24px 120px;
+  }
+
+  header.masthead {
+    margin-bottom: 56px;
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--slate);
+    margin: 0 0 14px;
+  }
+
+  h1 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: clamp(2rem, 4vw, 2.6rem);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    margin: 0 0 10px;
+    text-wrap: balance;
+  }
+
+  .dek {
+    font-family: var(--sans);
+    font-size: 17px;
+    color: var(--ink-secondary);
+    max-width: 60ch;
+    margin: 0;
+  }
+
+  .updated {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-tertiary);
+    margin-top: 18px;
+    letter-spacing: 0.02em;
+  }
+
+  /* At-a-glance summary */
+  .glance {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--hairline);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    overflow: hidden;
+    margin: 40px 0 64px;
+  }
+
+  .glance-col {
+    background: var(--paper-raised);
+    padding: 22px 22px 26px;
+  }
+
+  .glance-col h3 {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin: 0 0 16px;
+  }
+
+  .glance-col.stays h3 { color: var(--moss); }
+  .glance-col.leaves h3 { color: var(--warning); }
+
+  .glance-col ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .glance-col li {
+    font-size: 14.5px;
+    line-height: 1.5;
+    padding-left: 18px;
+    position: relative;
+    color: var(--ink);
+  }
+
+  .glance-col li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  .glance-col.stays li::before { background: var(--moss); }
+  .glance-col.leaves li::before { background: var(--warning); }
+
+  @media (max-width: 560px) {
+    .glance { grid-template-columns: 1fr; }
+  }
+
+  /* Sections */
+  section {
+    padding: 34px 0;
+    border-top: 1px solid var(--hairline);
+  }
+
+  section:first-of-type { border-top: none; padding-top: 0; }
+
+  section .eyebrow { margin-bottom: 10px; }
+
+  h2 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: 1.4rem;
+    letter-spacing: -0.005em;
+    margin: 0 0 16px;
+    text-wrap: balance;
+  }
+
+  p {
+    max-width: 64ch;
+    margin: 0 0 16px;
+    color: var(--ink);
+  }
+
+  p:last-child { margin-bottom: 0; }
+
+  p.note {
+    font-size: 14px;
+    color: var(--ink-secondary);
+  }
+
+  strong { font-weight: 600; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: var(--slate-wash);
+    padding: 0.1em 0.4em;
+    border-radius: 4px;
+  }
+
+  ul.plain {
+    margin: 0 0 16px;
+    padding: 0 0 0 20px;
+    max-width: 62ch;
+  }
+
+  ul.plain li { margin-bottom: 8px; }
+  ul.plain li:last-child { margin-bottom: 0; }
+
+  .callout {
+    display: flex;
+    gap: 12px;
+    background: var(--warning-wash);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 20px 0;
+  }
+
+  .callout .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warning);
+    margin-top: 8px;
+  }
+
+  .callout p {
+    font-size: 14.5px;
+    color: var(--ink);
+    margin: 0;
+  }
+
+  .callout.safe { background: var(--moss-wash); }
+  .callout.safe .dot { background: var(--moss); }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 28px;
+    border-top: 1px solid var(--hairline);
+    font-size: 13.5px;
+    color: var(--ink-tertiary);
+  }
+
+  footer a {
+    color: var(--slate);
+    text-decoration: none;
+    border-bottom: 1px solid var(--slate-wash);
+  }
+
+  footer a:hover { border-bottom-color: var(--slate); }
+
+  a { color: var(--slate); }
+
+  ::selection { background: var(--slate-wash); }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="masthead">
+    <p class="eyebrow">Cadence</p>
+    <h1>Privacy Policy</h1>
+    <p class="dek">What Cadence stores, what it reads, and the one thing that ever leaves your
+    device — and only when you've turned it on.</p>
+    <p class="updated">LAST UPDATED — August 30, 2026</p>
+  </header>
+
+  <div class="glance">
+    <div class="glance-col stays">
+      <h3>Stays on your device</h3>
+      <ul>
+        <li>Every task, reflection entry, and focus session you record</li>
+        <li>Your calendar — read by default; if you opt in, Cadence also writes to a calendar
+        it creates for itself, never your own</li>
+        <li>Your journal, always — regardless of any AI setting</li>
+        <li>Your DeepSeek API key, held in the iOS Keychain</li>
+      </ul>
+    </div>
+    <div class="glance-col leaves">
+      <h3>Leaves your device, if you turn AI on</h3>
+      <ul>
+        <li>The text you type when capturing a task</li>
+        <li>Short, on-device-computed trend statements — only if you separately allow it</li>
+        <li>Today's journal entry — only while you tap "Read my day," and only if allowed</li>
+      </ul>
+    </div>
+  </div>
+
+  <section>
+    <p class="eyebrow">Overview</p>
+    <h2>Cadence is built to need your trust as little as possible</h2>
+    <p>
+      Cadence is a personal task-planning and reflection app for iPhone and iPad. It has no
+      account system, no ad network, and no analytics service watching how you use it. Nearly
+      everything it does — capturing a task, scheduling it around your calendar, running a
+      focus timer, writing a reflection — happens entirely on your device, using no network
+      connection at all.
+    </p>
+    <p>
+      The one exception is the optional AI layer, covered in detail below. It is off by default
+      for anything sensitive, and every AI feature works — a little more simply — without it.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">On your device</p>
+    <h2>What Cadence stores</h2>
+    <p>
+      Every task, reflection entry, focus session, and preference you create is stored locally
+      in an on-device database, inside a container shared only between the Cadence app and its
+      Home Screen widget — not with any other app on your phone, and not with Apple, unless you
+      separately turn on iCloud-based sync (below). Deleting Cadence deletes this data.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Calendar</p>
+    <h2>Reading is read-only; writing is a separate, opt-in switch</h2>
+    <p>
+      If you grant calendar access, Cadence reads your existing events so it can suggest task
+      times that don't collide with something you've already committed to. What it reads never
+      leaves your device — it's used purely, in the moment, to compute a suggested time. Reading
+      never creates, edits, or deletes anything in your existing calendars.
+    </p>
+    <p>
+      Separately, turning on "Add scheduled tasks to your calendar" in Settings makes Cadence
+      create its own dedicated "Cadence" calendar and write a matching event there whenever a
+      task gets a scheduled time — it never writes into your personal or work calendars. This is
+      off by default. Turning it back off removes every event Cadence created.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Notifications</p>
+    <h2>Scheduled by your phone, not by a server</h2>
+    <p>
+      Task reminders, focus-timer alerts, and reflection prompts are all local notifications,
+      scheduled directly on your device by iOS itself. No push server is involved, and Cadence
+      has no way to send you a notification remotely.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">The AI layer — optional</p>
+    <h2>What happens if you turn it on</h2>
+    <p>
+      Cadence can use an AI model, provided by <strong>DeepSeek</strong>, to help interpret what
+      you type and to offer a more thoughtful reading of your daily reflection. This layer is
+      off unless you explicitly enable it in Settings and add your own DeepSeek API key — Cadence
+      does not include or bundle any AI access itself.
+    </p>
+    <div class="callout">
+      <div class="dot"></div>
+      <p>
+        <strong>When AI is on</strong>, the plain text you type into quick capture (e.g. "gym
+        tomorrow at 6pm") is sent to DeepSeek's API over an encrypted connection, so it can help
+        identify the task, timing, and category. Nothing is scheduled from that response until
+        you approve it.
+      </p>
+    </div>
+    <div class="callout safe">
+      <div class="dot"></div>
+      <p>
+        <strong>Your reflections are different, and further protected.</strong> Sharing today's
+        journal entry with the AI is a second, separate toggle, off by default even when the AI
+        layer is otherwise on. Past reflections are never sent — Cadence computes a few short,
+        anonymous trend statements from your history entirely on-device (e.g. "you've reflected
+        4 days in a row"), and only those statements — never your own words from a prior day —
+        are eligible to be included.
+      </p>
+    </div>
+    <p>
+      Your API key is stored in the iOS Keychain, not in Cadence's own database, and is sent
+      only directly to DeepSeek alongside each request — Cadence's developer never receives or
+      sees it. Once your text reaches DeepSeek, it is handled under
+      <a href="https://www.deepseek.com/en/privacy-policy" target="_blank" rel="noopener">DeepSeek's own privacy policy</a>,
+      which we encourage you to read if you plan to use this layer.
+    </p>
+    <p class="note">
+      Every AI-assisted feature — capture, scheduling, reflection, and reminder creation — has an
+      on-device fallback and remains fully usable with the AI layer off. Turning it off does not
+      remove functionality; it removes the network request.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Sync — optional</p>
+    <h2>A file you control, not a server we run</h2>
+    <p>
+      If you turn on sync, Cadence writes your tasks and reflections to a single file you choose
+      — typically somewhere in iCloud Drive. Apple's own iCloud service is what actually moves
+      that file between your devices; Cadence has no server of its own and never transmits this
+      data anywhere else. Turning sync off, or removing the file, stops this immediately.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">What Cadence does not do</p>
+    <h2>No accounts, no ads, no tracking</h2>
+    <ul class="plain">
+      <li>No sign-up, login, or account of any kind — there is nothing to create.</li>
+      <li>No advertising, and no advertising SDKs of any kind.</li>
+      <li>No analytics or crash-reporting service watching your usage.</li>
+      <li>No data is sold, rented, or shared for marketing, by Cadence or anyone on its behalf.</li>
+      <li>No cross-app or cross-site tracking — Cadence has nothing to track you with.</li>
+    </ul>
+  </section>
+
+  <section>
+    <p class="eyebrow">Your choices</p>
+    <h2>Turning any of this off</h2>
+    <p>
+      Every optional behavior described above has its own switch in Settings: the AI layer,
+      reflection sharing specifically, calendar access (revocable any time in iOS Settings),
+      calendar write-sync, and sync. Removing your DeepSeek key from Settings deletes it from
+      the Keychain immediately. Deleting the app removes every task, reflection, and preference
+      stored on that device.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Children</p>
+    <h2>Not directed at children</h2>
+    <p>
+      Cadence is a general-audience productivity tool and is not directed at children under 13.
+      It does not knowingly collect personal information from children.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Changes</p>
+    <h2>If this policy changes</h2>
+    <p>
+      If Cadence's data practices change in a way that affects what's described here, this page
+      will be updated and the "last updated" date above will change accordingly.
+    </p>
+  </section>
+
+  <footer>
+    Questions about this policy or your data —
+    <a href="https://github.com/amahmood-sys/cadence/issues" target="_blank" rel="noopener">report an issue or ask a question on GitHub</a>.
+  </footer>
+</div>
+
+</body>
+</html>

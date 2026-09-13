@@ -9,15 +9,28 @@ struct SettingsView: View {
     @Query(sort: \ReminderRule.createdAt, order: .reverse) private var reminderRules: [ReminderRule]
     @Query private var tasks: [TaskItem]
 
-    // This same address must also be entered as the Privacy Policy URL in App Store Connect —
-    // 5.1.1(i) requires both, and requires them to match.
-    static let privacyPolicyURL = URL(string: "https://amahmood-sys.github.io/cadence-feedback/privacy.html")!
+    // This needs to be the exact same address entered as the Privacy Policy URL in App Store
+    // Connect (5.1.1(i) requires both, and requires them to match). Served from docs/ on the
+    // repo's default branch via GitHub Pages.
+    static let privacyPolicyURL = URL(string: "https://amahmood-sys.github.io/cadence/")!
     @State private var showReminderComposer = false
     @AppStorage(SyncSettings.iCloudSyncKey) private var iCloudSyncEnabled = true
 
     var body: some View {
         NavigationStack {
             Form {
+                Section("Appearance") {
+                    ThemePickerGrid(selection: Binding(
+                        get: { preferences.theme },
+                        set: { newValue in
+                            preferences.theme = newValue
+                            ThemeManager.shared.selected = newValue
+                            persist()
+                        }
+                    ))
+                    .padding(.vertical, 4)
+                }
+
                 Section("Working hours") {
                     Stepper(
                         "Start at \(timeLabel(preferences.workdayStartMinutes))",
@@ -127,6 +140,12 @@ struct SettingsView: View {
                     Toggle("iCloud Sync", isOn: $iCloudSyncEnabled)
                 } footer: {
                     Text("Keeps tasks, habits and reflections current across your devices. Takes effect after restart.")
+                }
+
+                // Status only when sync is actually on — showing "iCloud sync is on" right next
+                // to a toggle switched off would contradict it.
+                if iCloudSyncEnabled {
+                    CloudSyncSection()
                 }
 
                 Section {

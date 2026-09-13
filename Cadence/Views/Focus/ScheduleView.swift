@@ -17,8 +17,9 @@ struct ScheduleView: View {
     @State private var detailTask: TaskItem?
     @State private var focusTask: TaskItem?
 
-    private let calendar = Calendar.current
     private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
+
+    private let calendar = Calendar.current
 
     private var scheduled: [TaskItem] {
         tasks

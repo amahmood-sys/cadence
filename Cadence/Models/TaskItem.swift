@@ -118,13 +118,9 @@ final class TaskItem {
     var postponedCount: Int = 0
 
     @Relationship(deleteRule: .cascade, inverse: \FocusSessionRecord.task)
-    var focusSessionsStorage: [FocusSessionRecord]?
-
-    /// CloudKit mirroring requires every to-many relationship to be Optional at the storage
-    /// layer; this keeps the non-optional array the rest of the app already relies on.
-    var focusSessions: [FocusSessionRecord] {
-        focusSessionsStorage ?? []
-    }
+    var focusSessions: [FocusSessionRecord]? = []
+    /// CloudKit requires relationship properties to be optional; everything else reads this.
+    var focusSessionsList: [FocusSessionRecord] { focusSessions ?? [] }
 
     /// The EventKit event mirroring this task's scheduled time, in the dedicated "Cadence"
     /// calendar — nil until the task has both a time and calendar-sync turned on.
@@ -200,7 +196,7 @@ final class TaskItem {
     func complete(at date: Date = Date()) {
         status = .completed
         completedAt = date
-        let logged = focusSessions.reduce(0) { $0 + $1.elapsedMinutes }
+        let logged = focusSessionsList.reduce(0) { $0 + $1.elapsedMinutes }
         if logged > 0 {
             actualMinutes = logged
         } else if let startedAt {

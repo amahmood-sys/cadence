@@ -100,7 +100,7 @@ struct DaySummary {
         }
 
         let focused = tasks
-            .flatMap(\.focusSessions)
+            .flatMap(\.focusSessionsList)
             .filter { calendar.isDate($0.startedAt, inSameDayAs: day) }
             .reduce(0) { $0 + $1.elapsedMinutes }
 

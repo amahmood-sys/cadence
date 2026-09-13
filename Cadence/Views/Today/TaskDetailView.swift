@@ -270,8 +270,8 @@ struct TaskDetailView: View {
         if task.actualMinutes > 0 {
             rows.append(("Time spent", Format.duration(minutes: task.actualMinutes)))
         }
-        if !task.focusSessions.isEmpty {
-            rows.append(("Focus sessions", "\(task.focusSessions.count)"))
+        if !task.focusSessionsList.isEmpty {
+            rows.append(("Focus sessions", "\(task.focusSessionsList.count)"))
         }
         if task.postponedCount > 0 {
             rows.append(("Postponed", "\(task.postponedCount) times"))

@@ -19,7 +19,7 @@ struct CheckInEntryView: View {
         self.habit = habit
         self.date = date
         let day = Calendar.current.startOfDay(for: date)
-        let match = habit.checkIns.first { Calendar.current.isDate($0.date, inSameDayAs: day) }
+        let match = habit.checkInsList.first { Calendar.current.isDate($0.date, inSameDayAs: day) }
         self.existing = match
         _isChecked = State(initialValue: match != nil)
         _value = State(initialValue: match?.value ?? 1)
