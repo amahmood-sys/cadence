@@ -15,6 +15,9 @@ struct RootView: View {
     @State private var capture = CaptureModel()
     @State private var showCapture = false
     @State private var showHabitComposer = false
+    /// Per device on purpose (not on the CloudKit-synced `Preferences`): permissions are
+    /// granted per device, so a new iPad still needs its own tour and prompts.
+    @AppStorage("cadence.hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     // Drives phase advancement from the root, so a session keeps moving when its screen is closed.
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -102,6 +105,16 @@ struct RootView: View {
                 FocusSessionView(task: task)
             }
         }
+        .fullScreenCover(isPresented: Binding(
+            get: { !hasCompletedOnboarding },
+            set: { if !$0 { hasCompletedOnboarding = true } }
+        )) {
+            OnboardingView(calendarService: calendarService) {
+                hasCompletedOnboarding = true
+                refillRandomReminders()
+            }
+            .interactiveDismissDisabled()
+        }
         // These must stay outside every presentation modifier above. A sheet or cover is
         // hosted by the modifier it is attached to, so anything injected *after* that
         // modifier never reaches the presented view — and a missing @Environment object is
@@ -125,9 +138,13 @@ struct RootView: View {
         .task {
             ensurePreferences()
             applyTheme()
-            await NotificationService.requestAuthorization()
-            await calendarService.requestAccess()
-            calendarService.refresh(from: Date())
+            // Before the tour is done, the tour asks for these on its own screens, with an
+            // explanation — prompting here too would fire them cold, underneath it.
+            if hasCompletedOnboarding {
+                await NotificationService.requestAuthorization()
+                await calendarService.requestAccess()
+                calendarService.refresh(from: Date())
+            }
             refillRandomReminders()
             // Sync used to run here too, gated on a manually-picked file — CloudKit mirrors
             // in the background on its own now, no explicit trigger needed.

@@ -24,7 +24,7 @@ struct ScheduleView: View {
     private var scheduled: [TaskItem] {
         tasks
             .filter { $0.status.isOpen && $0.scheduledStart != nil }
-            .sorted { $0.scheduledStart! < $1.scheduledStart! }
+            .sorted { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
     }
 
     /// Open tasks with no time at all — previously invisible on this screen entirely, since
@@ -37,8 +37,8 @@ struct ScheduleView: View {
     }
 
     private var groups: [(day: Date, tasks: [TaskItem])] {
-        let grouped = Dictionary(grouping: scheduled) { calendar.startOfDay(for: $0.scheduledStart!) }
-        return grouped.keys.sorted().map { day in (day, grouped[day]!) }
+        let grouped = Dictionary(grouping: scheduled) { calendar.startOfDay(for: $0.scheduledStart ?? .distantFuture) }
+        return grouped.keys.sorted().map { day in (day, grouped[day] ?? []) }
     }
 
     var body: some View {
@@ -134,9 +134,14 @@ struct ScheduleView: View {
     private func row(_ task: TaskItem) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(Format.clock(task.scheduledStart!))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                // Not force-unwrapped: removing a task's time from its detail sheet re-renders
+                // this row with the time already nil, a beat before the list drops it — the
+                // `!` that used to be here crashed the app on "Remove the time".
+                if let start = task.scheduledStart {
+                    Text(Format.clock(start))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
                 Text(task.title)
                     .font(.subheadline)
                     .fontWeight(.medium)

@@ -9,6 +9,14 @@ enum NotificationService {
         (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
 
+    /// Current permission without prompting.
+    static func isAuthorized() async -> Bool {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: true
+        default: false
+        }
+    }
+
     static func scheduleTaskReminder(for task: TaskItem) {
         guard let start = task.scheduledStart, start > Date() else { return }
 
