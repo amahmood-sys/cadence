@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// One theme's full set of semantic colors. `canvas`/`surface` are dynamic (light+dark), while
 /// `accent`/`secondary`/`warning` stay constant across appearance since they're chosen to read
@@ -17,9 +21,34 @@ extension Color {
     /// theme backgrounds that need to track the system appearance without being tied to a
     /// fixed system color.
     static func dynamic(light: String, dark: String) -> Color {
-        Color(UIColor { trait in
+        #if canImport(UIKit)
+        return Color(UIColor { trait in
             trait.userInterfaceStyle == .dark ? UIColor(Color(hex: dark)) : UIColor(Color(hex: light))
         })
+        #elseif canImport(AppKit)
+        return Color(NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return NSColor(Color(hex: isDark ? dark : light))
+        })
+        #endif
+    }
+
+    /// The system's grouped-background colors, cross-platform. Mirrors `.systemGroupedBackground`
+    /// / `.secondarySystemGroupedBackground` on iOS, since AppKit has no direct equivalent name.
+    static var platformCanvas: Color {
+        #if canImport(UIKit)
+        Color(.systemGroupedBackground)
+        #elseif canImport(AppKit)
+        Color(nsColor: .windowBackgroundColor)
+        #endif
+    }
+
+    static var platformSurface: Color {
+        #if canImport(UIKit)
+        Color(.secondarySystemGroupedBackground)
+        #elseif canImport(AppKit)
+        Color(nsColor: .controlBackgroundColor)
+        #endif
     }
 }
 
@@ -67,8 +96,8 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable, Equatable {
                 accent: Color(hex: "4B5D73"),
                 secondary: Color(hex: "4E6152"),
                 warning: Color(hex: "9E5747"),
-                canvas: Color(.systemGroupedBackground),
-                surface: Color(.secondarySystemGroupedBackground)
+                canvas: .platformCanvas,
+                surface: .platformSurface
             )
         case .ocean:
             ThemePalette(
