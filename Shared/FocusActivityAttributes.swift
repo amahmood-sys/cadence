@@ -21,6 +21,8 @@ struct FocusActivityAttributes: ActivityAttributes {
         /// Meaningful only while `isPaused` — frozen at the moment of pausing, since there's no
         /// live deadline to count down to until it resumes.
         var pausedRemainingSeconds: Int
+        /// Length of the current phase, so the progress bar can show how far through it is.
+        var phaseTotalSeconds: Int
     }
 
     let taskTitle: String

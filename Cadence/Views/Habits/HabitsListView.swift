@@ -16,22 +16,44 @@ struct HabitsListView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Habits")
+                        .font(.title)
+                        .fontWeight(.bold)
+                        .padding(.horizontal, 4)
+
                     if habits.isEmpty {
-                        emptyState
+                        Text("No habits yet.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 120)
                     } else {
-                        if !active.isEmpty {
-                            section(title: "Active", habits: active)
+                        VStack(spacing: 16) {
+                            ForEach(active) { habit in row(habit) }
                         }
+                        .padding(.top, 24)
+
                         if !archived.isEmpty {
-                            section(title: "Archived", habits: archived)
+                            Text("Archived")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                                .padding(.top, 28)
+                            VStack(spacing: 16) {
+                                ForEach(archived) { habit in row(habit) }
+                            }
+                            .padding(.top, 8)
                         }
                     }
                 }
-                .padding(Theme.gutter)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
             }
+            // Clears the floating + and tab bar, matching RootView's own overlay clearance.
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 130) }
             .background(Theme.canvas)
-            .navigationTitle("Habits")
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showComposer) {
                 HabitComposerView(habit: nil)
             }
@@ -41,55 +63,40 @@ struct HabitsListView: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("No habits yet")
-                .font(.headline)
-            Text("Add something you're trying to keep up with. Check today's box right here — open the calendar only when you need to fill in a day you missed.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-
-    private func section(title: String, habits: [Habit]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(text: title)
-            VStack(spacing: 12) {
-                ForEach(habits) { habit in
-                    row(habit)
-                }
-            }
-        }
-    }
-
-    /// A plain `.onTapGesture` on the whole card, not a `Button`, with the checkbox as a real
-    /// sibling `Button` — nesting a `Button` inside another `Button`'s label (as an earlier
-    /// version of this row did) makes tap routing unreliable. This is the same pattern
-    /// `TimeGutterView`'s task rows already use for the same reason.
+    /// A plain `.onTapGesture` on the whole card, not a `Button`, with the check circle as a
+    /// real sibling `Button` — nesting a `Button` inside another `Button`'s label makes tap
+    /// routing unreliable. This is the same pattern the Day list's task rows use.
     private func row(_ habit: Habit) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Image(systemName: habit.icon)
-                    .foregroundStyle(Color(hex: habit.colorHex))
+                Text(String(habit.name.prefix(1)).uppercased())
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(habit.name)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text(habit.frequency.label)
-                        .font(.caption)
+                    Text("\(habit.frequency.label) · \(loggedDays(habit)) of the last 30 days")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 todayButton(habit)
             }
             MiniHabitStrip(habit: habit)
         }
-        .card()
+        .padding(20)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { selected = habit }
+    }
+
+    private func loggedDays(_ habit: Habit) -> Int {
+        let today = calendar.startOfDay(for: Date())
+        guard let from = calendar.date(byAdding: .day, value: -29, to: today) else { return 0 }
+        return Set(habit.checkInsList.map { calendar.startOfDay(for: $0.date) }.filter { $0 >= from && $0 <= today }).count
     }
 
     /// Checks today in place, on the main screen — the calendar grid (opened by tapping the
@@ -99,9 +106,18 @@ struct HabitsListView: View {
         return Button {
             toggleToday(habit)
         } label: {
-            Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
-                .font(.title2)
-                .foregroundStyle(isChecked ? Color(hex: habit.colorHex) : Color.secondary)
+            ZStack {
+                Circle()
+                    .strokeBorder(isChecked ? Theme.accent : Color(.systemGray), lineWidth: 2)
+                    .background(Circle().fill(isChecked ? Theme.accent : .clear))
+                if isChecked {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isChecked ? "Mark \(habit.name) not done today" : "Mark \(habit.name) done today")
@@ -125,45 +141,58 @@ struct HabitsListView: View {
     }
 }
 
-/// A compact, non-interactive preview of the last ten weeks — enough to read a recent pattern
-/// at a glance without embedding the full interactive grid (whose per-day buttons would conflict
-/// with the row's own tap target) into a list row.
+/// A compact, non-interactive preview of the last 15 weeks: one column per calendar week, one
+/// row per weekday. Not the interactive grid — its per-day buttons would fight the card's own
+/// tap target.
 private struct MiniHabitStrip: View {
     let habit: Habit
 
     private let calendar = Calendar.current
-    private let weeks = 10
+    private let weeks = 15
+    private let cell: CGFloat = 14
+    private let gap: CGFloat = 4
 
     private var checkInsByDay: [Date: CheckIn] {
-        Dictionary(uniqueKeysWithValues: habit.checkInsList.map { (calendar.startOfDay(for: $0.date), $0) })
+        Dictionary(habit.checkInsList.map { (calendar.startOfDay(for: $0.date), $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private var maxValue: Double {
         checkInsByDay.values.map(\.value).max() ?? 0
     }
 
-    private var days: [Date] {
+    private var columns: [[Date?]] {
         let today = calendar.startOfDay(for: Date())
-        return (0..<(weeks * 7)).reversed().compactMap {
-            calendar.date(byAdding: .day, value: -$0, to: today)
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(days, id: \.self) { day in
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(color(for: day))
-                    .frame(height: 14)
+        guard let thisWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start else { return [] }
+        return (0..<weeks).reversed().map { back in
+            let weekStart = calendar.date(byAdding: .weekOfYear, value: -back, to: thisWeek) ?? thisWeek
+            return (0..<7).map { offset in
+                let day = calendar.date(byAdding: .day, value: offset, to: weekStart)
+                return day.flatMap { $0 <= today ? $0 : nil }
             }
         }
     }
 
+    var body: some View {
+        HStack(spacing: gap) {
+            ForEach(Array(columns.enumerated()), id: \.offset) { _, week in
+                VStack(spacing: gap) {
+                    ForEach(Array(week.enumerated()), id: \.offset) { _, day in
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(day.map(color(for:)) ?? .clear)
+                            .frame(width: cell, height: cell)
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
     private func color(for day: Date) -> Color {
-        guard let checkIn = checkInsByDay[day] else { return Theme.canvas }
-        if habit.unitType == .checkIn { return Color(hex: habit.colorHex) }
-        guard maxValue > 0 else { return Theme.canvas }
+        let empty = Color(.secondarySystemFill)
+        guard let checkIn = checkInsByDay[day] else { return empty }
+        if habit.unitType == .checkIn { return Theme.accent }
+        guard maxValue > 0 else { return empty }
         let level = min(1, max(0.2, checkIn.value / maxValue))
-        return Color(hex: habit.colorHex).opacity(0.25 + 0.75 * level)
+        return Theme.accent.opacity(0.25 + 0.75 * level)
     }
 }

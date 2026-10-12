@@ -123,6 +123,10 @@ struct RootView: View {
             applyTheme()
         }
         .task {
+            // The Lock Screen / Island buttons run in this process and reach the session
+            // through these hooks.
+            FocusIntentBridge.togglePause = { focus.isPaused ? focus.resume() : focus.pause() }
+            FocusIntentBridge.finishEarly = { if focus.isActive { focus.finishEarly() } }
             ensurePreferences()
             applyTheme()
             await NotificationService.requestAuthorization()

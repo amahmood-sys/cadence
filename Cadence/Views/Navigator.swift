@@ -19,7 +19,13 @@ struct SettingsButton: View {
         Button {
             navigator?.showSettings = true
         } label: {
-            Label("Settings", systemImage: "slider.horizontal.3")
+            Image(systemName: "line.3.horizontal")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .background(Color(.secondarySystemFill), in: Circle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
     }
 }

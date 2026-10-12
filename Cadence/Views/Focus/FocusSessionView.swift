@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import StoreKit
 
 /// The timer screen. Owns no timing state itself — that lives in the controller, so closing
 /// this view leaves the session running instead of ending it.
@@ -7,6 +8,8 @@ struct FocusSessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(FocusSessionController.self) private var session
+    @Environment(\.requestReview) private var requestReview
+    @AppStorage("lastReviewPromptVersion") private var lastReviewPromptVersion = ""
 
     let task: TaskItem
 
@@ -41,61 +44,50 @@ struct FocusSessionView: View {
     // MARK: - Planning
 
     private var planningView: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("FOCUS")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .tracking(1.2)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(task.title)
-                    .font(.system(size: 31, weight: .semibold, design: .default))
+                    .font(.title)
+                    .fontWeight(.bold)
                 Text("\(Format.duration(minutes: task.estimate ?? 0)) estimated · \(task.category.label)")
-                    .font(.system(size: 14, weight: .regular, design: .rounded))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            .padding(.bottom, 8)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("STRUCTURE")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .tracking(1.2)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    ForEach(FocusStructure.allCases, id: \.self) { opt in
-                        Button(action: { structure = opt }) {
-                            Text(opt.label)
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                                .foregroundStyle(structure == opt ? .white : .primary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(structure == opt ? Theme.slate : Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-                        }
+            HStack(spacing: 8) {
+                ForEach(FocusStructure.allCases, id: \.self) { opt in
+                    Button(action: { structure = opt }) {
+                        Text(opt.label)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(structure == opt ? .white : .primary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(structure == opt ? Theme.accent : Color(.secondarySystemFill), in: Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
-                .onChange(of: structure) { _, newValue in
-                    draftPlan = FocusPlanner.plan(totalMinutes: planningMinutes, structure: newValue)
-                }
+            }
+            .onChange(of: structure) { _, newValue in
+                draftPlan = FocusPlanner.plan(totalMinutes: planningMinutes, structure: newValue)
             }
 
             if let draftPlan {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 0) {
+                    HStack(spacing: 4) {
                         ForEach(draftPlan.phases, id: \.id) { phase in
-                            VStack {
-                                Text(String(format: "%02d", phase.minutes))
-                                    .font(.system(size: 9.5, weight: .regular, design: .monospaced))
-                                    .foregroundStyle(.white)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(phase.kind == .focus ? Theme.accent : Color.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
+                            Text("\(phase.minutes)")
+                                .font(.footnote)
+                                .foregroundStyle(phase.kind == .focus ? .white : .secondary)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(
+                                    phase.kind == .focus ? Theme.accent : Color(.secondarySystemFill),
+                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                )
                         }
                     }
-                    .frame(height: 44)
                     let startTime = Date().addingTimeInterval(TimeInterval(5 * 60))
                     let endTime = startTime.addingTimeInterval(TimeInterval(planningMinutes * 60))
-                    Text("\(Format.clock(startTime)) START · \(Format.clock(endTime)) END")
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                    Text("Starts \(Format.clock(startTime)), ends \(Format.clock(endTime))")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -107,19 +99,20 @@ struct FocusSessionView: View {
                 session.start(task: task, plan: draftPlan, context: context)
             }) {
                 Text("Start \(Format.duration(minutes: planningMinutes))")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Theme.slate, in: Capsule())
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Theme.accent, in: Capsule())
             }
+            .buttonStyle(.plain)
 
             Button("Not now") { dismiss() }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+                .font(.body)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 24)
+        .padding(.top, 32)
+        .padding(.bottom, 16)
     }
 
     // MARK: - Running
@@ -151,105 +144,108 @@ struct FocusSessionView: View {
         .animation(.snappy, value: remaining)
     }
 
+    /// The accent lightened for the dark timer screen — a theme's own accent is tuned for light
+    /// surfaces and goes muddy against near-black.
+    private var onDarkAccent: Color { Theme.accent.mix(with: .white, by: 0.5) }
+
     private func runningLayout(phase: FocusPhase?, remaining: Int, progress: Double) -> some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 0) {
             HStack {
                 Button {
                     dismiss()
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .frame(width: 38, height: 38)
-                        .background(.white.opacity(0.08), in: Circle())
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.1), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Close timer")
                 Spacer()
                 if let plan = session.plan {
                     let focusPhases = plan.phases.filter { $0.kind == .focus }
                     let currentFocusIndex = plan.phases[0...session.phaseIndex].filter { $0.kind == .focus }.count
-                    Text("BLOCK \(currentFocusIndex) OF \(focusPhases.count) · \(durationLabel(phase?.minutes ?? 0))")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .tracking(0.8)
-                        .foregroundStyle(.white.opacity(0.6))
+                    Text("Block \(currentFocusIndex) of \(focusPhases.count) · \(durationLabel(phase?.minutes ?? 0))")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.7))
                 }
             }
-            .padding(.top, 20)
+            .padding(.top, 12)
             .padding(.horizontal, 20)
 
-            Spacer()
+            Spacer(minLength: 24)
 
-            VStack(spacing: 32) {
+            VStack(spacing: 36) {
                 Text(task.title)
-                    .font(.system(size: 24, weight: .semibold, design: .default))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
 
                 ZStack {
                     Circle()
-                        .stroke(.white.opacity(0.08), lineWidth: 3)
+                        .stroke(.white.opacity(0.1), lineWidth: 6)
                     Circle()
                         .trim(from: 0, to: progress)
-                        .stroke(phase?.kind.isBreak == true ? Theme.moss : Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .stroke(onDarkAccent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.snappy, value: progress)
 
-                    VStack(spacing: 4) {
+                    VStack(spacing: 6) {
                         Text(Format.timer(remaining))
-                            .font(.system(size: 64, weight: .thin, design: .monospaced))
-                            .tracking(-1.2)
-                            .foregroundStyle(.white)
+                            .font(.system(size: 64, weight: .light))
                             .monospacedDigit()
+                            .foregroundStyle(.white)
                             .contentTransition(.numericText())
-                        Text(phase?.kind.isBreak == true ? "BREAK" : "FOCUS")
-                            .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                            .tracking(1)
-                            .foregroundStyle(.white.opacity(0.5))
+                        Text(session.isPaused ? "Paused" : (phase?.kind.isBreak == true ? "Break until \(endsAt(remaining))" : "Until \(endsAt(remaining))"))
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.7))
                     }
                 }
-                .frame(width: 288, height: 288)
+                .frame(width: 280, height: 280)
 
                 if let plan = session.plan {
                     HStack(spacing: 8) {
                         ForEach(Array(plan.phases.enumerated()), id: \.element.id) { index, _ in
-                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(index <= session.phaseIndex ? Theme.accent : Theme.accent.opacity(0.2))
+                            Capsule()
+                                .fill(index <= session.phaseIndex ? onDarkAccent : .white.opacity(0.15))
                                 .frame(height: 4)
                         }
                     }
-                    .frame(height: 4)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 40)
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 24)
 
             HStack(spacing: 12) {
                 Button(action: {
                     session.isPaused ? session.resume() : session.pause()
                 }) {
                     Text(session.isPaused ? "Resume" : "Pause")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .background(.white.opacity(0.1), in: Capsule())
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(.white.opacity(0.14), in: Capsule())
                 }
 
                 Button(action: { session.finishEarly() }) {
                     Text("Finish early")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .background(.white.opacity(0.1), in: Capsule())
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color(red: 0.078, green: 0.086, blue: 0.102))
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(onDarkAccent, in: Capsule())
                 }
             }
+            .buttonStyle(.plain)
             .padding(.horizontal, 20)
-            .padding(.bottom, 40)
+            .padding(.bottom, 32)
         }
+    }
+
+    private func endsAt(_ remaining: Int) -> String {
+        Format.clock(Date().addingTimeInterval(TimeInterval(remaining)))
     }
 
     private func durationLabel(_ minutes: Int) -> String {
@@ -306,6 +302,18 @@ struct FocusSessionView: View {
             .padding(.bottom, 20)
         }
         .padding(Theme.gutter)
+        .task { await askForReviewIfEarned() }
+    }
+
+    /// A finished session is the one moment the app has just delivered what it promises, so it's
+    /// the right time to ask. Capped to once per app version, and only for sessions long enough
+    /// to be real use rather than a test tap.
+    private func askForReviewIfEarned() async {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard session.focusedSeconds >= 10 * 60, lastReviewPromptVersion != version else { return }
+        lastReviewPromptVersion = version
+        try? await Task.sleep(for: .seconds(1.5))
+        requestReview()
     }
 }
 

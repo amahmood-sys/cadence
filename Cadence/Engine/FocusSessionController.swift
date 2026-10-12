@@ -203,7 +203,8 @@ final class FocusSessionController {
             totalFocusBlocks: plan.focusPhases.count,
             isPaused: isPaused,
             endDate: phaseEndsAt ?? Date(),
-            pausedRemainingSeconds: pausedRemaining ?? 0
+            pausedRemainingSeconds: pausedRemaining ?? 0,
+            phaseTotalSeconds: max(1, phase.minutes * 60)
         )
     }
 

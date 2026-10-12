@@ -10,6 +10,9 @@ final class CalendarService {
     private let store = EKEventStore()
 
     private(set) var authorized = false
+    /// The "Show calendar events" switch in Settings. Off means the calendar is invisible to the
+    /// app entirely — nothing drawn on the day, nothing avoided when scheduling.
+    var isEnabled = true
     private(set) var events: [BusyInterval] = []
     /// Set whenever creating the Cadence calendar or writing an event fails, and cleared on the
     /// next success — a write failure here was previously swallowed silently, which is exactly
@@ -17,6 +20,32 @@ final class CalendarService {
     private(set) var lastWriteError: String?
 
     private static let writeCalendarIdentifierKey = "cadence.writeCalendarIdentifier"
+    private static let doneEventsKey = "cadence.doneCalendarEvents"
+    private static let hiddenEventsKey = "cadence.hiddenCalendarEvents"
+
+    /// Calendar events can't be completed or deleted from here — they belong to the Calendar app
+    /// — so "done" and "hidden" are remembered locally, per event occurrence.
+    private(set) var doneEventKeys = Set(UserDefaults.standard.stringArray(forKey: CalendarService.doneEventsKey) ?? [])
+    private(set) var hiddenEventKeys = Set(UserDefaults.standard.stringArray(forKey: CalendarService.hiddenEventsKey) ?? [])
+
+    func isDone(_ event: BusyInterval) -> Bool {
+        event.key.map(doneEventKeys.contains) ?? false
+    }
+
+    func toggleDone(_ event: BusyInterval) {
+        guard let key = event.key else { return }
+        if doneEventKeys.contains(key) { doneEventKeys.remove(key) } else { doneEventKeys.insert(key) }
+        UserDefaults.standard.set(Array(doneEventKeys), forKey: Self.doneEventsKey)
+    }
+
+    /// Takes the event out of the day and out of scheduling — hiding something and then still
+    /// having new tasks planned around it would make no sense.
+    func hide(_ event: BusyInterval) {
+        guard let key = event.key else { return }
+        hiddenEventKeys.insert(key)
+        UserDefaults.standard.set(Array(hiddenEventKeys), forKey: Self.hiddenEventsKey)
+        events.removeAll { $0.key == key }
+    }
 
     func requestAccess() async {
         let status = EKEventStore.authorizationStatus(for: .event)
@@ -34,7 +63,7 @@ final class CalendarService {
     }
 
     func refresh(from start: Date, days: Int = 7) {
-        guard authorized else {
+        guard authorized, isEnabled else {
             events = []
             return
         }
@@ -51,7 +80,11 @@ final class CalendarService {
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: readableCalendars)
         events = store.events(matching: predicate)
             .filter { !$0.isAllDay && $0.status != .canceled }
-            .map { BusyInterval(start: $0.startDate, end: $0.endDate, title: $0.title ?? "Event", isCalendarEvent: true) }
+            .map { event in
+                let key = "\(event.eventIdentifier ?? event.title ?? "")|\(Int(event.startDate.timeIntervalSince1970))"
+                return BusyInterval(start: event.startDate, end: event.endDate, title: event.title ?? "Event", isCalendarEvent: true, key: key)
+            }
+            .filter { !hiddenEventKeys.contains($0.key ?? "") }
     }
 
     private var writeCalendarIdentifier: String? {

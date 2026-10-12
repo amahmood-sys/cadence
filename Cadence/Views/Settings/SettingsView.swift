@@ -13,6 +13,7 @@ struct SettingsView: View {
     // Connect (5.1.1(i) requires both, and requires them to match). Served from docs/ on the
     // repo's default branch via GitHub Pages.
     static let privacyPolicyURL = URL(string: "https://amahmood-sys.github.io/cadence/")!
+    static let feedbackURL = URL(string: "https://github.com/amahmood-sys/cadence-feedback")!
     @State private var showReminderComposer = false
     @AppStorage(SyncSettings.iCloudSyncKey) private var iCloudSyncEnabled = true
 
@@ -32,24 +33,27 @@ struct SettingsView: View {
                 }
 
                 Section("Working hours") {
-                    Stepper(
-                        "Start at \(timeLabel(preferences.workdayStartMinutes))",
-                        value: $preferences.workdayStartMinutes,
-                        in: 4 * 60...12 * 60,
-                        step: 30
+                    DatePicker(
+                        "Start",
+                        selection: Binding(
+                            get: { dateFrom(minutes: preferences.workdayStartMinutes) },
+                            set: { preferences.workdayStartMinutes = min(max(minutesFrom(date: $0), 4 * 60), 12 * 60) }
+                        ),
+                        displayedComponents: .hourAndMinute
                     )
-                    Stepper(
-                        "End at \(timeLabel(preferences.workdayEndMinutes))",
-                        value: $preferences.workdayEndMinutes,
-                        in: 13 * 60...24 * 60,
-                        step: 30
+                    DatePicker(
+                        "End",
+                        selection: Binding(
+                            get: { dateFrom(minutes: preferences.workdayEndMinutes) },
+                            set: { preferences.workdayEndMinutes = min(max(minutesFrom(date: $0), 13 * 60), 24 * 60) }
+                        ),
+                        displayedComponents: .hourAndMinute
                     )
-                    Stepper(
-                        "Aim for \(preferences.minimumBreakMinutes) min between blocks",
-                        value: $preferences.minimumBreakMinutes,
-                        in: 0...60,
-                        step: 5
-                    )
+                    Picker("Gap between blocks", selection: $preferences.minimumBreakMinutes) {
+                        ForEach(Array(stride(from: 0, through: 60, by: 5)), id: \.self) { minutes in
+                            Text("\(minutes) min").tag(minutes)
+                        }
+                    }
                 }
 
                 Section("Notifications") {
@@ -81,31 +85,30 @@ struct SettingsView: View {
                     }
                 }
 
-                Section {
-                    Toggle("Use the AI layer", isOn: $preferences.aiEnabled)
+                Section("Intelligence & privacy") {
+                    Toggle("Use on-device AI", isOn: $preferences.aiEnabled)
                         .disabled(!OnDeviceModel.isAvailable)
-
-                    switch OnDeviceModel.availability {
-                    case .available:
-                        if preferences.aiEnabled {
-                            Label("Active — nothing leaves this device", systemImage: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    Toggle("Include reflections", isOn: $preferences.shareReflectionsWithAI)
+                        .disabled(!preferences.aiEnabled)
+                    NavigationLink("About on-device AI") { aboutAI }
+                    Toggle("Show calendar events", isOn: $preferences.calendarEnabled)
+                        .onChange(of: preferences.calendarEnabled) { _, enabled in
+                            calendarService.isEnabled = enabled
+                            if enabled {
+                                Task {
+                                    await calendarService.requestAccess()
+                                    calendarService.refresh(from: Date())
+                                }
+                            } else {
+                                // Writing into a calendar you've chosen to hide would leave events
+                                // behind with no way to see or manage them from here.
+                                preferences.calendarSyncEnabled = false
+                                removeAllSyncedEvents()
+                                calendarService.refresh(from: Date())
+                            }
                         }
-                    case .unavailable(let reason):
-                        Label(reason, systemImage: "info.circle")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Intelligence")
-                } footer: {
-                    Text("Runs Apple's on-device model when available — private, free, no setup. Without it, capture still works fully offline.")
-                }
-
-                Section {
-                    Toggle("Send today's reflection to the AI", isOn: $preferences.shareReflectionsWithAI)
-                    Toggle("Add scheduled tasks to your calendar", isOn: $preferences.calendarSyncEnabled)
+                    Toggle("Add tasks to your calendar", isOn: $preferences.calendarSyncEnabled)
+                        .disabled(!preferences.calendarEnabled)
                         .onChange(of: preferences.calendarSyncEnabled) { _, enabled in
                             if enabled {
                                 Task { await syncAllScheduledTasks() }
@@ -113,33 +116,20 @@ struct SettingsView: View {
                                 removeAllSyncedEvents()
                             }
                         }
-                    // A write failure here used to fail silently — this is the same kind of
-                    // "say so instead" fix as the missing-API-key label above.
                     if preferences.calendarSyncEnabled, let error = calendarService.lastWriteError {
                         Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     // App Store Connect requires this same URL in the app's metadata — 5.1.1(i)
                     // wants it linked here too, not just hosted somewhere.
                     Link("Privacy Policy", destination: Self.privacyPolicyURL)
-                } header: {
-                    Text("Privacy")
-                } footer: {
-                    Text("""
-                    Tasks, reflections, habits and preferences stay on this device. The AI layer runs \
-                    on-device too, so nothing you type ever leaves — reflections are only read on the tap \
-                    of Analyze, and only short trend summaries factor into later days.
-
-                    Calendar access is read-only, except for a separate "Cadence" calendar this app creates \
-                    for synced tasks. Your personal calendars are never touched.
-                    """)
                 }
 
                 Section {
-                    Toggle("iCloud Sync", isOn: $iCloudSyncEnabled)
+                    Toggle("iCloud sync", isOn: $iCloudSyncEnabled)
                 } footer: {
-                    Text("Keeps tasks, habits and reflections current across your devices. Takes effect after restart.")
+                    Text("Takes effect after you restart Cadence.")
                 }
 
                 // Status only when sync is actually on — showing "iCloud sync is on" right next
@@ -148,6 +138,49 @@ struct SettingsView: View {
                     CloudSyncSection()
                 }
 
+                Section {
+                    NavigationLink("Quotes and reminders") { quotesAndReminders }
+                }
+
+                Section {
+                    Link("Send feedback", destination: Self.feedbackURL)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                // Defends against being handed a detached Preferences: editing an object that
+                // was never inserted writes to nothing at all.
+                if preferences.modelContext == nil {
+                    context.insert(preferences)
+                }
+            }
+            // Every control here mutates the model directly, so persist on any change rather
+            // than trusting an autosave that a termination can beat.
+            .onChange(of: preferences.workdayStartMinutes) { _, _ in persist() }
+            .onChange(of: preferences.workdayEndMinutes) { _, _ in persist() }
+            .onChange(of: preferences.minimumBreakMinutes) { _, _ in persist() }
+            .onChange(of: preferences.aiEnabled) { _, _ in persist() }
+            .onChange(of: preferences.shareReflectionsWithAI) { _, _ in persist() }
+            .onChange(of: preferences.calendarSyncEnabled) { _, _ in persist() }
+            .onChange(of: preferences.notificationsEnabled) { _, _ in persist() }
+            .onDisappear { persist() }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        persist()
+                        dismiss()
+                    }
+                }
+            }
+            .sheet(isPresented: $showReminderComposer) {
+                ReminderComposerView()
+            }
+        }
+    }
+
+    private var quotesAndReminders: some View {
+        Form {
                 Section {
                     Toggle("Daily motivation", isOn: $preferences.dailyMotivationEnabled)
                         .onChange(of: preferences.dailyMotivationEnabled) { _, _ in
@@ -197,8 +230,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Quotes")
-                } footer: {
-                    Text("One quote a day, at a random time in your window.")
                 }
 
                 Section {
@@ -224,41 +255,33 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Custom reminders")
-                } footer: {
-                    Text("Describe one in your own words — AI turns it into a schedule.")
                 }
-            }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                // Defends against being handed a detached Preferences: editing an object that
-                // was never inserted writes to nothing at all.
-                if preferences.modelContext == nil {
-                    context.insert(preferences)
-                }
-            }
-            // Every control here mutates the model directly, so persist on any change rather
-            // than trusting an autosave that a termination can beat.
-            .onChange(of: preferences.workdayStartMinutes) { _, _ in persist() }
-            .onChange(of: preferences.workdayEndMinutes) { _, _ in persist() }
-            .onChange(of: preferences.minimumBreakMinutes) { _, _ in persist() }
-            .onChange(of: preferences.aiEnabled) { _, _ in persist() }
-            .onChange(of: preferences.shareReflectionsWithAI) { _, _ in persist() }
-            .onChange(of: preferences.calendarSyncEnabled) { _, _ in persist() }
-            .onChange(of: preferences.notificationsEnabled) { _, _ in persist() }
-            .onDisappear { persist() }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        persist()
-                        dismiss()
-                    }
-                }
-            }
-            .sheet(isPresented: $showReminderComposer) {
-                ReminderComposerView()
-            }
+
         }
+        .navigationTitle("Quotes and reminders")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The explanations that used to sit under the toggles on the main screen, one level down.
+    private var aboutAI: some View {
+        Form {
+            Section {
+                switch OnDeviceModel.availability {
+                case .available:
+                    Label(preferences.aiEnabled ? "Active. Nothing leaves this device." : "Available. Switched off.", systemImage: "checkmark.circle")
+                case .unavailable(let reason):
+                    Label(reason, systemImage: "info.circle")
+                }
+            }
+            Section {
+                Text("Cadence uses Apple's on-device model when your device has it. It runs privately and for free. Without it, capture still works fully offline.")
+                Text("Tasks, reflections, habits and preferences stay on this device. Reflections are only read when you tap Read my day, and only short trend summaries factor into later days.")
+                Text("Calendar access is read-only, except for a separate Cadence calendar this app creates for tasks you add. Your personal calendars are never touched.")
+            }
+            .font(.subheadline)
+        }
+        .navigationTitle("About on-device AI")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func persist() {

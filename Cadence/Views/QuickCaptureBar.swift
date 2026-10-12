@@ -11,7 +11,7 @@ struct CaptureButton: View {
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
+                .frame(width: 60, height: 60)
                 .background(Theme.accent, in: Circle())
                 .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         }

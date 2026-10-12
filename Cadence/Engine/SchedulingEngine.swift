@@ -6,6 +6,8 @@ struct BusyInterval: Identifiable, Hashable {
     let end: Date
     let title: String
     let isCalendarEvent: Bool
+    /// Stable across refreshes (unlike `id`), so a calendar event can be remembered as done or hidden.
+    var key: String? = nil
 
     func overlaps(_ other: BusyInterval) -> Bool { start < other.end && other.start < end }
     func overlaps(start otherStart: Date, end otherEnd: Date) -> Bool {

@@ -4,7 +4,7 @@ import Foundation
 /// and anything with no time on it at all. `TodayView` and `WidgetBridge` used to compute this
 /// independently and drifted: the widget's count silently excluded an untimed task completed
 /// today because its filter checked `status.isOpen`, while the app's did not. Both now read
-/// this so their counts can't disagree again. (`TimeGutterView` briefly reimplemented its own
+/// this so their counts can't disagree again. (`the Day list` briefly reimplemented its own
 /// version of this same split — same drift, different shape — until it was pointed back here.)
 struct TodayWorkList {
     /// Booked for an earlier day and still not done — plus one completed today, so finishing an

@@ -1,12 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// Everything scheduled, across every day — not just today. `TodayView` only ever shows today's
-/// slice of the day, so a task booked for tomorrow (or any later day) had no home to be seen in
-/// until you happened to open Focus, which ranked candidates by priority rather than by when
-/// they're actually booked. This is that home: grouped by day, chronological, tap a task to open
-/// it — starting a focus session happens from there, via the same "Focus" action `TodayView`'s
-/// task detail already offers.
+/// Planning, one day at a time: pick a day from the week strip, see its dial and its list. Work
+/// with no time on it has no day to live under, so it gets its own trailing section instead of
+/// being dropped.
 struct ScheduleView: View {
     @Environment(\.modelContext) private var context
     @Environment(CalendarService.self) private var calendarService
@@ -16,50 +13,101 @@ struct ScheduleView: View {
     @Query private var preferenceRecords: [Preferences]
     @State private var detailTask: TaskItem?
     @State private var focusTask: TaskItem?
-
-    private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
+    @State private var selectedDay = Calendar.current.startOfDay(for: Date())
 
     private let calendar = Calendar.current
+    private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
+    private var actions: TaskActions {
+        TaskActions(context: context, undo: undo, session: session, calendarService: calendarService, preferences: preferences)
+    }
 
-    private var scheduled: [TaskItem] {
+    private var dayTasks: [TaskItem] {
         tasks
-            .filter { $0.status.isOpen && $0.scheduledStart != nil }
+            .filter { task in
+                guard task.status != .cancelled, let start = task.scheduledStart else { return false }
+                return calendar.isDate(start, inSameDayAs: selectedDay)
+            }
             .sorted { $0.scheduledStart! < $1.scheduledStart! }
     }
 
-    /// Open tasks with no time at all — previously invisible on this screen entirely, since
-    /// everything here was grouped by `scheduledStart`. Gets its own trailing section instead
-    /// of being dropped.
+    /// Open tasks with no time at all.
     private var unscheduled: [TaskItem] {
         tasks
             .filter { $0.status.isOpen && $0.scheduledStart == nil }
             .sorted { $0.createdAt < $1.createdAt }
     }
 
-    private var groups: [(day: Date, tasks: [TaskItem])] {
-        let grouped = Dictionary(grouping: scheduled) { calendar.startOfDay(for: $0.scheduledStart!) }
-        return grouped.keys.sorted().map { day in (day, grouped[day]!) }
+    private var weekDays: [Date] {
+        let start = calendar.dateInterval(of: .weekOfYear, for: selectedDay)?.start ?? selectedDay
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if scheduled.isEmpty && unscheduled.isEmpty {
-                        emptyState
-                    } else {
-                        ForEach(groups, id: \.day) { group in
-                            daySection(group.day, group.tasks)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .bottom) {
+                        Text("Schedule")
+                            .font(.title)
+                            .fontWeight(.bold)
+                        Spacer()
+                        Text(selectedDay.formatted(.dateTime.month(.wide)))
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    weekStrip
+                        .padding(.top, 16)
+
+                    TimeDialView(day: selectedDay, calendar: calendar)
+                        .padding(.top, 12)
+
+                    VStack(spacing: 0) {
+                        ForEach(dayTasks) { task in
+                            DayRow(
+                                time: Format.clock(task.scheduledStart!),
+                                title: task.title,
+                                isDone: task.status == .completed,
+                                onToggle: { actions.toggle(task) },
+                                onOpen: { detailTask = task },
+                                onDelete: { actions.delete(task) }
+                            )
                         }
-                        if !unscheduled.isEmpty {
-                            noTimeSection
+                        if dayTasks.isEmpty {
+                            Text("Nothing planned this day.")
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 24)
+                        }
+                    }
+                    .padding(.top, 16)
+
+                    if !unscheduled.isEmpty {
+                        Text("No time set")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 20)
+                        VStack(spacing: 0) {
+                            ForEach(unscheduled) { task in
+                                DayRow(
+                                    time: "Anytime",
+                                    title: task.title,
+                                    onToggle: { actions.toggle(task) },
+                                    onOpen: { detailTask = task },
+                                    onDelete: { actions.delete(task) }
+                                )
+                            }
                         }
                     }
                 }
-                .padding(Theme.gutter)
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
             }
+            // Clears the floating + and tab bar, matching RootView's own overlay clearance.
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 130) }
             .background(Theme.canvas)
-            .navigationTitle("Schedule")
+            .toolbar(.hidden, for: .navigationBar)
         }
         .sheet(item: $detailTask) { task in
             TaskDetailView(task: task) { focusTask = task }
@@ -69,135 +117,40 @@ struct ScheduleView: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Nothing on deck")
-                .font(.headline)
-            Text("Capture something from Day and it shows up here — timed or not, today or later.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+    private var weekStrip: some View {
+        HStack(spacing: 4) {
+            ForEach(weekDays, id: \.self) { day in
+                let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { selectedDay = calendar.startOfDay(for: day) }
+                } label: {
+                    VStack(spacing: 2) {
+                        Text(day.formatted(.dateTime.weekday(.narrow)))
+                            .font(.footnote)
+                            .foregroundStyle(isSelected ? .white : .secondary)
+                        Text(day.formatted(.dateTime.day()))
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(isSelected ? .white : .primary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .background(isSelected ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-
-    private var noTimeSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(text: "No time")
-            VStack(spacing: 0) {
-                ForEach(unscheduled) { task in
-                    Button {
-                        detailTask = task
-                    } label: {
-                        noTimeRow(task)
-                    }
-                    .buttonStyle(.plain)
-                    // Not a List, so .swipeActions has no effect — a context menu is the
-                    // reliable equivalent in a plain ScrollView.
-                    .contextMenu {
-                        Button(role: .destructive) { delete(task) } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-
-                    if task.id != unscheduled.last?.id { Divider() }
+        .padding(.horizontal, -8)
+        // Swipe the strip to move a week at a time.
+        .gesture(
+            DragGesture(minimumDistance: 30).onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                let step = value.translation.width < 0 ? 7 : -7
+                if let next = calendar.date(byAdding: .day, value: step, to: selectedDay) {
+                    withAnimation(.snappy(duration: 0.2)) { selectedDay = next }
                 }
             }
-            .card()
-        }
-    }
-
-    private func daySection(_ day: Date, _ tasks: [TaskItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(text: Format.relativeDay(day))
-            VStack(spacing: 0) {
-                ForEach(tasks) { task in
-                    Button {
-                        detailTask = task
-                    } label: {
-                        row(task)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button(role: .destructive) { delete(task) } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-
-                    if task.id != tasks.last?.id { Divider() }
-                }
-            }
-            .card()
-        }
-    }
-
-    private func row(_ task: TaskItem) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Format.clock(task.scheduledStart!))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Text(task.title)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-            }
-            Spacer()
-            Image(systemName: task.category.symbol)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 10)
-        // Without this, the Spacer's empty space doesn't count as part of the button — only
-        // the text and icon did, so most of the row's width silently ignored taps.
-        .contentShape(Rectangle())
-    }
-
-    /// Marks the task cancelled instead of removing it from the store, so the undo toast below
-    /// can restore it. Cancelled status is already filtered out of `scheduled`/`unscheduled`,
-    /// so it disappears just the same.
-    private func delete(_ task: TaskItem) {
-        let previousStatus = task.status
-        // If this exact task has a focus session running, banking-and-clearing it here is what
-        // actually dismisses its Live Activity/Dynamic Island — the session has no way to
-        // notice its task got deleted out from under it otherwise.
-        session.discardIfTracking(task, context: context)
-        withAnimation(.snappy(duration: 0.26)) {
-            task.status = .cancelled
-        }
-        try? context.save()
-        WidgetBridge.refresh(context: context)
-        NotificationService.cancelTaskReminder(for: task)
-        if task.calendarEventID != nil {
-            calendarService.removeEvent(for: task)
-            task.calendarEventID = nil
-        }
-
-        undo.offer("Deleted") {
-            withAnimation(.snappy(duration: 0.26)) {
-                task.status = previousStatus
-            }
-            try? context.save()
-            WidgetBridge.refresh(context: context)
-            if preferences.notificationsEnabled {
-                NotificationService.scheduleTaskReminder(for: task)
-            }
-            if preferences.calendarSyncEnabled, task.scheduledStart != nil {
-                task.calendarEventID = calendarService.syncEvent(for: task)
-            }
-        }
-    }
-
-    private func noTimeRow(_ task: TaskItem) -> some View {
-        HStack(spacing: 12) {
-            Text(task.title)
-                .font(.subheadline)
-                .fontWeight(.medium)
-            Spacer()
-            Image(systemName: task.category.symbol)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
+        )
     }
 }
