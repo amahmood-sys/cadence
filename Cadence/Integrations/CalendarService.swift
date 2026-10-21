@@ -13,7 +13,10 @@ final class CalendarService {
     /// The "Show calendar events" switch in Settings. Off means the calendar is invisible to the
     /// app entirely — nothing drawn on the day, nothing avoided when scheduling.
     var isEnabled = true
-    private(set) var events: [BusyInterval] = []
+    private var loadedEvents: [BusyInterval] = []
+    /// Empty whenever the "Show calendar events" switch is off, regardless of what was loaded
+    /// earlier — gating the read itself means no screen can forget to check the setting.
+    var events: [BusyInterval] { isEnabled ? loadedEvents : [] }
     /// Set whenever creating the Cadence calendar or writing an event fails, and cleared on the
     /// next success — a write failure here was previously swallowed silently, which is exactly
     /// the kind of thing that made it invisible that nothing was actually being synced.
@@ -44,7 +47,7 @@ final class CalendarService {
         guard let key = event.key else { return }
         hiddenEventKeys.insert(key)
         UserDefaults.standard.set(Array(hiddenEventKeys), forKey: Self.hiddenEventsKey)
-        events.removeAll { $0.key == key }
+        loadedEvents.removeAll { $0.key == key }
     }
 
     func requestAccess() async {
@@ -64,7 +67,7 @@ final class CalendarService {
 
     func refresh(from start: Date, days: Int = 7) {
         guard authorized, isEnabled else {
-            events = []
+            loadedEvents = []
             return
         }
 
@@ -78,7 +81,7 @@ final class CalendarService {
             .filter { $0.calendarIdentifier != writeCalendarIdentifier }
 
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: readableCalendars)
-        events = store.events(matching: predicate)
+        loadedEvents = store.events(matching: predicate)
             .filter { !$0.isAllDay && $0.status != .canceled }
             .map { event in
                 let key = "\(event.eventIdentifier ?? event.title ?? "")|\(Int(event.startDate.timeIntervalSince1970))"

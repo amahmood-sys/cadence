@@ -112,6 +112,13 @@ struct RootView: View {
         .environment(navigator)
         // Phases keep elapsing while the app is suspended, so catch up on the way back in.
         .onReceive(tick) { _ in focus.advanceIfNeeded() }
+        // Mirrors the Settings switch into the service. `initial: true` matters: the stored
+        // preference may not be in the query yet when `.task` first runs, and reading it only
+        // once there left calendar events showing after a relaunch with the switch off.
+        .onChange(of: preferences.first?.calendarEnabled, initial: true) { _, enabled in
+            calendarService.isEnabled = enabled ?? true
+            calendarService.refresh(from: Date())
+        }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             focus.advanceIfNeeded()
