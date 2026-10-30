@@ -50,6 +50,9 @@ struct TodayScheduleWidget: Widget {
             .systemMedium,
             .systemLarge,
             .systemExtraLarge,
+            .accessoryCircular,
+            .accessoryRectangular,
+            .accessoryInline,
         ])
     }
 }
@@ -91,14 +94,50 @@ struct TodayWidgetView: View {
         // The whole widget is one tap target that opens the app; per-row links would be
         // fiddly at small sizes and the app is where you act anyway.
         Group {
-            if upcoming.isEmpty {
-                emptyState
-            } else {
-                content
+            switch family {
+            case .accessoryCircular: lockCircular
+            case .accessoryRectangular: lockRectangular
+            case .accessoryInline: lockInline
+            default:
+                if upcoming.isEmpty { emptyState } else { content }
             }
         }
         .fontDesign(.rounded)
         .widgetURL(URL(string: "cadence://today"))
+    }
+
+    // MARK: - Lock Screen
+
+    /// Done out of planned today, as a ring. Lock Screen widgets are tinted by the system, so
+    /// this sticks to shapes and text with no color of its own.
+    private var lockCircular: some View {
+        Gauge(value: Double(snapshot.completedToday), in: 0...Double(max(1, snapshot.plannedToday))) {
+            Text("Done")
+        } currentValueLabel: {
+            Text("\(snapshot.completedToday)")
+        }
+        .gaugeStyle(.accessoryCircularCapacity)
+    }
+
+    private var lockRectangular: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let next = upcoming.first {
+                Text(timeLabel(next))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(next.title)
+                    .font(.headline)
+                    .lineLimit(2)
+            } else {
+                Text(snapshot.plannedToday > 0 ? "All done." : "Nothing planned.")
+                    .font(.headline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var lockInline: some View {
+        Text(upcoming.first.map { "\(timeLabel($0)) \($0.title)" } ?? "Nothing planned")
     }
 
     private var content: some View {

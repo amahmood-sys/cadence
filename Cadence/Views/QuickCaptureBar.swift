@@ -75,7 +75,7 @@ struct CaptureSheet: View {
                 // Return insert a newline and never fires onSubmit; this way Return is a
                 // send key, which is what a capture box should do.
                 TextField("What do you need to do?", text: $capture.input)
-                    .font(.title3)
+                    .font(.title.weight(.bold))
                     .textFieldStyle(.plain)
                     .focused($focused)
                     .submitLabel(.go)
@@ -83,7 +83,7 @@ struct CaptureSheet: View {
 
                 Text("Try “make an app tomorrow” or “gym Monday at 6”.")
                     .font(.footnote)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
 
                 Spacer()
             }
