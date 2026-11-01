@@ -20,6 +20,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+            Group {
                 Section("Appearance") {
                     ThemePickerGrid(selection: Binding(
                         get: { preferences.theme },
@@ -145,7 +146,11 @@ struct SettingsView: View {
                 Section {
                     Link("Send feedback", destination: Self.feedbackURL)
                 }
-            }
+                        }
+            .listRowBackground(Theme.surface)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -181,6 +186,7 @@ struct SettingsView: View {
 
     private var quotesAndReminders: some View {
         Form {
+            Group {
                 Section {
                     Toggle("Daily motivation", isOn: $preferences.dailyMotivationEnabled)
                         .onChange(of: preferences.dailyMotivationEnabled) { _, _ in
@@ -257,7 +263,11 @@ struct SettingsView: View {
                     Text("Custom reminders")
                 }
 
+                    }
+            .listRowBackground(Theme.surface)
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
         .navigationTitle("Quotes and reminders")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -265,6 +275,7 @@ struct SettingsView: View {
     /// The explanations that used to sit under the toggles on the main screen, one level down.
     private var aboutAI: some View {
         Form {
+            Group {
             Section {
                 switch OnDeviceModel.availability {
                 case .available:
@@ -279,7 +290,11 @@ struct SettingsView: View {
                 Text("Calendar access is read-only, except for a separate Cadence calendar this app creates for tasks you add. Your personal calendars are never touched.")
             }
             .font(.subheadline)
+                    }
+            .listRowBackground(Theme.surface)
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
         .navigationTitle("About on-device AI")
         .navigationBarTitleDisplayMode(.inline)
     }

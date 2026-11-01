@@ -67,12 +67,11 @@ enum Theme {
     static let cardCorner: CGFloat = 16
     static let gutter: CGFloat = 20
 
-    /// Raised surface for sheets, one step up from the black canvas so a sheet doesn't blend into
-    /// the dimmed screen behind it. Spelled out rather than `.secondarySystemBackground`, which
-    /// resolves to a lighter elevated variant (#2C2C2E) once it's inside a sheet.
-    static let sheet = Color.dynamic(light: "F2F2F7", dark: "1C1C1E")
+    /// Sheets use the theme's raised surface, a step up from the canvas, so a sheet doesn't blend
+    /// into the dimmed screen behind it.
+    static var sheet: Color { palette.surface }
     /// Buttons sitting on `sheet`.
-    static let sheetControl = Color.dynamic(light: "FFFFFF", dark: "3A3A3C")
+    static var sheetControl: Color { palette.control }
 }
 
 extension Color {

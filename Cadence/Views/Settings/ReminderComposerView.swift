@@ -31,6 +31,7 @@ struct ReminderComposerView: View {
     var body: some View {
         NavigationStack {
             Form {
+            Group {
                 if let proposal {
                     proposalSection(proposal)
                 } else if showManualForm {
@@ -38,7 +39,11 @@ struct ReminderComposerView: View {
                 } else {
                     describeSection
                 }
-            }
+                        }
+            .listRowBackground(Theme.surface)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
             .navigationTitle("New Reminder")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
