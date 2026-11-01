@@ -49,6 +49,7 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable, Equatable {
     case rose
     case midnight
     case mono
+    case ink
 
     var id: String { rawValue }
 
@@ -63,6 +64,7 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable, Equatable {
         case .rose: "Rose"
         case .midnight: "Indigo"
         case .mono: "Graphite"
+        case .ink: "Black & White"
         }
     }
 
@@ -80,6 +82,9 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable, Equatable {
             ThemePalette(accent: ("894D6A", "E4A0BF"), onAccentDark: "1C0B14", secondary: ("A0798B", "B991A3"), canvas: ("FAEBF2", "14090F"), surface: ("FFFAFC", "25171D"), controlDark: "3A2830")
         case .midnight:
             ThemePalette(accent: ("535D9C", "A4B3F8"), onAccentDark: "0D1021", secondary: ("7B84AB", "939CC4"), canvas: ("ECEFFD", "0A0C17"), surface: ("FAFCFF", "181B28"), controlDark: "292D3D")
+        case .ink:
+            // Pure black and white, no tint: black on white in light mode, white on black in dark.
+            ThemePalette(accent: ("000000", "FFFFFF"), onAccentDark: "000000", secondary: ("6E6E6E", "A0A0A0"), canvas: ("FFFFFF", "000000"), surface: ("F2F2F2", "141414"), controlDark: "2A2A2A")
         case .mono:
             ThemePalette(accent: ("636363", "B7B7B7"), onAccentDark: "121212", secondary: ("868686", "9E9E9E"), canvas: ("F0F0F0", "0D0D0D"), surface: ("FCFCFC", "1C1C1C"), controlDark: "2E2E2E")
         }
