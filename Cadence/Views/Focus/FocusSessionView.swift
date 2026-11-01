@@ -59,7 +59,7 @@ struct FocusSessionView: View {
                     Button(action: { structure = opt }) {
                         Text(opt.label)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(structure == opt ? .white : .primary)
+                            .foregroundStyle(structure == opt ? Theme.onAccent : .primary)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(structure == opt ? Theme.accent : Color(.secondarySystemFill), in: Capsule())
                     }
@@ -76,7 +76,7 @@ struct FocusSessionView: View {
                         ForEach(draftPlan.phases, id: \.id) { phase in
                             Text("\(phase.minutes)")
                                 .font(.footnote)
-                                .foregroundStyle(phase.kind == .focus ? .white : .secondary)
+                                .foregroundStyle(phase.kind == .focus ? Theme.onAccent : .secondary)
                                 .frame(maxWidth: .infinity, minHeight: 36)
                                 .background(
                                     phase.kind == .focus ? Theme.accent : Color(.secondarySystemFill),
@@ -100,7 +100,7 @@ struct FocusSessionView: View {
             }) {
                 Text("Start \(Format.duration(minutes: planningMinutes))")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(Theme.accent, in: Capsule())
             }
@@ -141,12 +141,13 @@ struct FocusSessionView: View {
             Color(red: 0.078, green: 0.086, blue: 0.102).ignoresSafeArea()
             runningLayout(phase: phase, remaining: remaining, progress: progress)
         }
+        .environment(\.colorScheme, .dark)
         .animation(.snappy, value: remaining)
     }
 
-    /// The accent lightened for the dark timer screen — a theme's own accent is tuned for light
-    /// surfaces and goes muddy against near-black.
-    private var onDarkAccent: Color { Theme.accent.mix(with: .white, by: 0.5) }
+    /// The timer screen is always dark, so it always takes each theme's dark-mode accent (the
+    /// running content is pinned to `.dark` below).
+    private var onDarkAccent: Color { Theme.accent }
 
     private func runningLayout(phase: FocusPhase?, remaining: Int, progress: Double) -> some View {
         VStack(spacing: 0) {
@@ -233,7 +234,7 @@ struct FocusSessionView: View {
                 Button(action: { session.finishEarly() }) {
                     Text("Finish early")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color(red: 0.078, green: 0.086, blue: 0.102))
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .background(onDarkAccent, in: Capsule())
                 }

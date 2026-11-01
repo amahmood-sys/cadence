@@ -99,7 +99,7 @@ struct TodayView: View {
             Button { focusTask = task } label: {
                 Text(running ? "Open" : "Start")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 18)
                     .frame(minHeight: 44)
                     .background(Theme.accent, in: Capsule())

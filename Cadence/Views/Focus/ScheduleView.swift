@@ -127,10 +127,10 @@ struct ScheduleView: View {
                     VStack(spacing: 2) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
                             .font(.footnote)
-                            .foregroundStyle(isSelected ? .white : .secondary)
+                            .foregroundStyle(isSelected ? Theme.onAccent : .secondary)
                         Text(day.formatted(.dateTime.day()))
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(isSelected ? .white : .primary)
+                            .foregroundStyle(isSelected ? Theme.onAccent : .primary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 60)
                     .background(isSelected ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

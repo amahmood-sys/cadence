@@ -77,7 +77,7 @@ struct ProposalSheet: View {
                 }
                 .padding(.vertical, 16)
             }
-            .background(Theme.canvas)
+            .background(Theme.sheet)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) { approveBar }
         }
@@ -398,7 +398,7 @@ struct ProposalSheet: View {
             Button(action: onApprove) {
                 Text(proposal.hasSlot ? "Approve" : "Add without a time")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
                     .background(Theme.accent, in: Capsule())
@@ -407,6 +407,6 @@ struct ProposalSheet: View {
             .padding(.top, 16)
             .padding(.bottom, 44)
         }
-        .background(Theme.canvas)
+        .background(Theme.sheet)
     }
 }

@@ -37,8 +37,6 @@ enum AppContainer {
             Reflection.self,
             Preferences.self,
             ReminderRule.self,
-            Habit.self,
-            CheckIn.self,
         ])
 
         let cloudKit: ModelConfiguration.CloudKitDatabase = SyncSettings.iCloudSyncEnabled ? .automatic : .none

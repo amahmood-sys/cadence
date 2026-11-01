@@ -14,13 +14,12 @@ struct RootView: View {
     @State private var navigator = Navigator()
     @State private var capture = CaptureModel()
     @State private var showCapture = false
-    @State private var showHabitComposer = false
 
     // Drives phase advancement from the root, so a session keeps moving when its screen is closed.
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     enum Destination: Hashable {
-        case day, schedule, habits, reflect
+        case day, schedule, reflect
     }
 
     var body: some View {
@@ -30,9 +29,6 @@ struct RootView: View {
             }
             Tab("Schedule", systemImage: "tray.full", value: Destination.schedule) {
                 ScheduleView()
-            }
-            Tab("Habits", systemImage: "flame", value: Destination.habits) {
-                HabitsListView()
             }
             Tab("Reflect", systemImage: "moon.stars", value: Destination.reflect) {
                 ReflectView()
@@ -64,15 +60,7 @@ struct RootView: View {
             // Hidden on Reflect: that screen is for writing, and a floating button would
             // both distract and sit over the journal fields.
             if selection != .reflect {
-                CaptureButton {
-                    // Same button, different meaning per tab — it adds whatever that tab is
-                    // a list of, rather than always meaning "capture a task".
-                    if selection == .habits {
-                        showHabitComposer = true
-                    } else {
-                        showCapture = true
-                    }
-                }
+                CaptureButton { showCapture = true }
                 .transition(.scale.combined(with: .opacity))
             }
         }
@@ -80,9 +68,6 @@ struct RootView: View {
         .animation(.snappy(duration: 0.25), value: focus.isActive)
         .sheet(isPresented: $showCapture) {
             CaptureSheet(capture: capture)
-        }
-        .sheet(isPresented: $showHabitComposer) {
-            HabitComposerView(habit: nil)
         }
         .tint(Theme.accent)
         // Cascades SF Rounded to every label below, so the whole app reads softer.

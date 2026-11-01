@@ -1,15 +1,28 @@
 import SwiftUI
 import UIKit
 
-/// One theme's full set of semantic colors. `canvas`/`surface` are dynamic (light+dark), while
-/// `accent`/`secondary`/`warning` stay constant across appearance since they're chosen to read
-/// well on both.
+/// One theme's full set of semantic colors, each resolving per light/dark appearance. Every
+/// theme comes from the same OKLCH lightness and chroma with only the hue changed, so contrast
+/// holds across all of them: accent L 0.50 in light mode (white text passes AA on it), L 0.78 in
+/// dark mode (dark text on it). Dark canvas is pure black in every theme.
 struct ThemePalette {
     let accent: Color
+    /// Text and icons drawn on top of `accent`.
+    let onAccent: Color
     let secondary: Color
     let warning: Color
     let canvas: Color
     let surface: Color
+
+    init(accent: (String, String), onAccentDark: String, secondary: (String, String), canvasLight: String, surfaceDark: String) {
+        self.accent = .dynamic(light: accent.0, dark: accent.1)
+        onAccent = .dynamic(light: "FFFFFF", dark: onAccentDark)
+        self.secondary = .dynamic(light: secondary.0, dark: secondary.1)
+        // Muted and warm in every theme; never alarm red. Fixed, so white text always reads on it.
+        warning = Color(hex: "AF6340")
+        canvas = .dynamic(light: canvasLight, dark: "000000")
+        surface = .dynamic(light: "FFFFFF", dark: surfaceDark)
+    }
 }
 
 extension Color {
@@ -34,97 +47,37 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable, Equatable {
 
     var id: String { rawValue }
 
+    // Raw values are what's stored in Preferences, so they stay as-is even where the
+    // displayed name changed.
     var displayName: String {
         switch self {
         case .slate: "Slate"
         case .ocean: "Ocean"
-        case .sunset: "Sunset"
-        case .forest: "Forest"
+        case .sunset: "Ember"
+        case .forest: "Sage"
         case .rose: "Rose"
-        case .midnight: "Midnight"
-        case .mono: "Mono"
-        }
-    }
-
-    /// Shown next to the name in the picker, e.g. "muted & earthy".
-    var subtitle: String {
-        switch self {
-        case .slate: "The original — muted and earthy"
-        case .ocean: "Cool blues and teal"
-        case .sunset: "Warm coral and gold"
-        case .forest: "Deep greens, grounded"
-        case .rose: "Soft plum and blush"
-        case .midnight: "Moody indigo, dark-forward"
-        case .mono: "Grayscale, minimal"
+        case .midnight: "Indigo"
+        case .mono: "Graphite"
         }
     }
 
     var palette: ThemePalette {
         switch self {
         case .slate:
-            // Unchanged from before multiple themes existed — the exact original look.
-            ThemePalette(
-                accent: Color(hex: "4B5D73"),
-                secondary: Color(hex: "4E6152"),
-                warning: Color(hex: "9E5747"),
-                canvas: Color(.systemGroupedBackground),
-                surface: Color(.secondarySystemGroupedBackground)
-            )
+            ThemePalette(accent: ("386695", "8BBCEF"), onAccentDark: "06121F", secondary: ("6E89A6", "85A2BF"), canvasLight: "F5F7F9", surfaceDark: "181B1E")
         case .ocean:
-            ThemePalette(
-                accent: Color(hex: "2C6E8E"),
-                secondary: Color(hex: "1F7A6C"),
-                warning: Color(hex: "B5651D"),
-                canvas: .dynamic(light: "EFF5F8", dark: "0B1620"),
-                surface: .dynamic(light: "FFFFFF", dark: "132330")
-            )
+            ThemePalette(accent: ("046F87", "71C5DF"), onAccentDark: "01151B", secondary: ("618E9D", "79A7B6"), canvasLight: "F4F7F9", surfaceDark: "171C1D")
         case .sunset:
-            ThemePalette(
-                accent: Color(hex: "C1573B"),
-                secondary: Color(hex: "C08A2E"),
-                warning: Color(hex: "A83232"),
-                canvas: .dynamic(light: "FBF1E7", dark: "1D1310"),
-                surface: .dynamic(light: "FFFDFB", dark: "2A1B16")
-            )
+            ThemePalette(accent: ("964A2F", "F49F81"), onAccentDark: "200B05", secondary: ("A97968", "C39180"), canvasLight: "F9F6F5", surfaceDark: "1E1918")
         case .forest:
-            ThemePalette(
-                accent: Color(hex: "2F5233"),
-                secondary: Color(hex: "8A7B3E"),
-                warning: Color(hex: "A0522D"),
-                canvas: .dynamic(light: "EEF3EA", dark: "0E1710"),
-                surface: .dynamic(light: "F7FAF5", dark: "17241A")
-            )
+            ThemePalette(accent: ("3A714F", "8EC7A1"), onAccentDark: "07150C", secondary: ("708F7A", "87A892"), canvasLight: "F5F8F5", surfaceDark: "181C19")
         case .rose:
-            ThemePalette(
-                accent: Color(hex: "8C5470"),
-                secondary: Color(hex: "B8798F"),
-                warning: Color(hex: "9C3B4A"),
-                canvas: .dynamic(light: "FBF0F2", dark: "1C1218"),
-                surface: .dynamic(light: "FFF8FA", dark: "28191F")
-            )
+            ThemePalette(accent: ("894D6A", "E4A0BF"), onAccentDark: "1C0B14", secondary: ("A0798B", "B991A3"), canvasLight: "F9F6F7", surfaceDark: "1E191B")
         case .midnight:
-            ThemePalette(
-                accent: Color(hex: "6C63FF"),
-                secondary: Color(hex: "3FA796"),
-                warning: Color(hex: "D98E04"),
-                canvas: .dynamic(light: "EEF0F6", dark: "0A0A12"),
-                surface: .dynamic(light: "F7F7FC", dark: "15151F")
-            )
+            ThemePalette(accent: ("535D9C", "A4B3F8"), onAccentDark: "0D1021", secondary: ("7B84AB", "939CC4"), canvasLight: "F6F7F9", surfaceDark: "191A1E")
         case .mono:
-            ThemePalette(
-                accent: Color(hex: "3A3A3C"),
-                secondary: Color(hex: "6E6E73"),
-                warning: Color(hex: "8A4B3D"),
-                canvas: .dynamic(light: "F5F5F5", dark: "111111"),
-                surface: .dynamic(light: "FFFFFF", dark: "1C1C1E")
-            )
+            ThemePalette(accent: ("636363", "B7B7B7"), onAccentDark: "121212", secondary: ("868686", "9E9E9E"), canvasLight: "F7F7F7", surfaceDark: "1B1B1B")
         }
-    }
-
-    /// Small preview dots for the theme picker.
-    var swatchColors: [Color] {
-        let p = palette
-        return [p.accent, p.secondary, p.warning]
     }
 }
 

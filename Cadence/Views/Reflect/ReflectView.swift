@@ -111,7 +111,7 @@ struct ReflectView: View {
             Button(action: open) {
                 Text("Begin")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 20)
                     .frame(minHeight: 44)
                     .background(Theme.accent, in: Capsule())
@@ -140,7 +140,7 @@ struct ReflectView: View {
                 if done {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(width: 22, height: 22)
                         .background(Theme.accent, in: Circle())
                         .frame(width: 44, height: 44)

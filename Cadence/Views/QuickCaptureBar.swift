@@ -10,7 +10,7 @@ struct CaptureButton: View {
         Button(action: action) {
             Image(systemName: "plus")
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: 60, height: 60)
                 .background(Theme.accent, in: Circle())
                 .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
@@ -66,10 +66,43 @@ struct CaptureSheet: View {
             }
         }
         .fontDesign(.rounded)
+        .presentationBackground(Theme.sheet)
+        .presentationCornerRadius(Self.headerInset + 22)
     }
 
+    /// The header's own inset from the sheet edge. The sheet's corner radius is this plus the
+    /// pill's radius (44 / 2), so the pills' rounded ends run concentric with the sheet corners.
+    private static let headerInset: CGFloat = 12
+
     private var input: some View {
-        NavigationStack {
+        VStack(alignment: .leading, spacing: 16) {
+            // A plain header rather than a navigation bar: toolbar buttons sit at a fixed system
+            // inset that can't be brought in close to the corners.
+            ZStack {
+                Text("Add a task")
+                    .font(.headline)
+                HStack {
+                    Button {
+                        capture.reset()
+                        dismiss()
+                    } label: {
+                        pill("Cancel")
+                    }
+                    Spacer()
+                    if capture.isThinking {
+                        ProgressView().controlSize(.small)
+                            .frame(minWidth: 44, minHeight: 44)
+                    } else {
+                        Button(action: submit) {
+                            pill("Add").fontWeight(.semibold)
+                        }
+                        .disabled(!capture.canSubmit)
+                    }
+                }
+                .tint(.primary)
+            }
+            .padding([.horizontal, .top], Self.headerInset)
+
             VStack(alignment: .leading, spacing: 16) {
                 // Deliberately single-line (no `axis: .vertical`). A vertical-axis field makes
                 // Return insert a newline and never fires onSubmit; this way Return is a
@@ -84,36 +117,26 @@ struct CaptureSheet: View {
                 Text("Try “make an app tomorrow” or “gym Monday at 6”.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, Theme.gutter)
 
-                Spacer()
-            }
-            .padding(Theme.gutter)
-            .background(Theme.canvas)
-            .navigationTitle("Add a task")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        capture.reset()
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if capture.isThinking {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button("Add", action: submit)
-                            .disabled(!capture.canSubmit)
-                            .fontWeight(.semibold)
-                    }
-                }
-            }
+            Spacer()
         }
+        .background(Theme.sheet)
         .presentationDetents([.height(220), .medium])
         .task {
             // Straight into typing — the point of the button is speed.
             focused = true
         }
+    }
+
+    /// Replaces the default glass pill, which disappears against `Theme.sheet`. The label keeps
+    /// the button's own tint, so a disabled Add still greys out.
+    private func pill(_ title: String) -> some View {
+        Text(title)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Theme.sheetControl, in: Capsule())
     }
 
     private func submit() {

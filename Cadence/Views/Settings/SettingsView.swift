@@ -275,7 +275,7 @@ struct SettingsView: View {
             }
             Section {
                 Text("Cadence uses Apple's on-device model when your device has it. It runs privately and for free. Without it, capture still works fully offline.")
-                Text("Tasks, reflections, habits and preferences stay on this device. Reflections are only read when you tap Read my day, and only short trend summaries factor into later days.")
+                Text("Tasks, reflections and preferences stay on this device. Reflections are only read when you tap Read my day, and only short trend summaries factor into later days.")
                 Text("Calendar access is read-only, except for a separate Cadence calendar this app creates for tasks you add. Your personal calendars are never touched.")
             }
             .font(.subheadline)

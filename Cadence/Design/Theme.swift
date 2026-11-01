@@ -57,6 +57,8 @@ enum Theme {
 
     /// Primary accent — scheduled work, important UI.
     static var accent: Color { palette.accent }
+    /// Text and icons on an `accent` fill — white in light mode, near-black in dark.
+    static var onAccent: Color { palette.onAccent }
 
     /// Surfaces and backgrounds
     static var surface: Color { palette.surface }
@@ -64,6 +66,13 @@ enum Theme {
 
     static let cardCorner: CGFloat = 16
     static let gutter: CGFloat = 20
+
+    /// Raised surface for sheets, one step up from the black canvas so a sheet doesn't blend into
+    /// the dimmed screen behind it. Spelled out rather than `.secondarySystemBackground`, which
+    /// resolves to a lighter elevated variant (#2C2C2E) once it's inside a sheet.
+    static let sheet = Color.dynamic(light: "F2F2F7", dark: "1C1C1E")
+    /// Buttons sitting on `sheet`.
+    static let sheetControl = Color.dynamic(light: "FFFFFF", dark: "3A3A3C")
 }
 
 extension Color {

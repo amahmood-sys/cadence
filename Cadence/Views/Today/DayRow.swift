@@ -60,7 +60,7 @@ struct DayRow: View {
         if isDone {
             Image(systemName: "checkmark")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: 22, height: 22)
                 .background(Theme.accent, in: Circle())
         } else {
