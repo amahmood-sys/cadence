@@ -18,6 +18,9 @@ struct ThemePickerGrid: View {
                             .font(.caption)
                             .fontWeight(selection == theme ? .semibold : .regular)
                             .foregroundStyle(.primary)
+                            // One line, so a longer name doesn't push its swatch out of row.
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                 }
                 .buttonStyle(.plain)

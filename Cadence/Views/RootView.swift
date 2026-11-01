@@ -121,6 +121,9 @@ struct RootView: View {
             FocusIntentBridge.finishEarly = { if focus.isActive { focus.finishEarly() } }
             ensurePreferences()
             applyTheme()
+            #if DEBUG
+            ScreenshotSeed.runIfRequested(context)
+            #endif
             await NotificationService.requestAuthorization()
             await calendarService.requestAccess()
             calendarService.refresh(from: Date())
