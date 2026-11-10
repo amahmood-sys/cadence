@@ -23,30 +23,24 @@ struct RootView: View {
         case day, schedule, reflect
     }
 
-    var body: some View {
-        content
-            // iPad gets the iPhone layout in a phone-width column (430 = iPhone 17 Pro Max
-            // width), centred on the canvas, rather than a stretched or sidebar layout.
-            .frame(maxWidth: 430)
-            // Compact class is what makes TabView draw the bottom bar instead of iPad's top pill.
-            .environment(\.horizontalSizeClass, .compact)
-            .frame(maxWidth: .infinity)
-            .background(Theme.canvas.ignoresSafeArea())
-    }
+    var body: some View { content }
 
     private var content: some View {
         TabView(selection: $selection) {
             Tab("Day", systemImage: "sun.max", value: Destination.day) {
                 TodayView()
+                    .readableColumn()
             }
             Tab("Schedule", systemImage: "tray.full", value: Destination.schedule) {
                 ScheduleView()
+                    .readableColumn()
             }
             Tab("Reflect", systemImage: "moon.stars", value: Destination.reflect) {
                 ReflectView()
+                    .readableColumn()
             }
         }
-        .tabViewStyle(.tabBarOnly)
+        .tabViewStyle(.sidebarAdaptable)
         .safeAreaInset(edge: .top) {
             if AppContainer.isUsingFallbackStore {
                 fallbackStoreBanner
@@ -214,5 +208,16 @@ struct RootView: View {
 
     private func applyTheme() {
         ThemeManager.shared.selected = preferences.first?.theme ?? .slate
+    }
+}
+
+private extension View {
+    /// On iPad the screens are centred in a readable-width column rather than stretched edge to
+    /// edge; 720 is a comfortable line length for the text-heavy Reflect screen. Phones are
+    /// narrower than this, so it is a no-op there.
+    func readableColumn() -> some View {
+        frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .background(Theme.canvas.ignoresSafeArea())
     }
 }
