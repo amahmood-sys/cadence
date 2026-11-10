@@ -1,4 +1,6 @@
+#if canImport(ActivityKit)
 import ActivityKit
+#endif
 import Foundation
 import SwiftData
 import SwiftUI
@@ -24,10 +26,13 @@ final class FocusSessionController {
     private var bankedFocusSeconds = 0
     private var phaseStartedAt: Date?
     private var record: FocusSessionRecord?
+    #if canImport(ActivityKit)
     /// The Lock Screen / Dynamic Island Activity for this session, if the system granted one.
     /// Nil whenever the user has Live Activities off system-wide — that's a normal, silent
-    /// no-op path, not a failure to surface.
+    /// no-op path, not a failure to surface. ActivityKit doesn't exist outside iOS/iPadOS, so
+    /// this (and the three methods below that touch it) are absent entirely on other platforms.
     private var activity: Activity<FocusActivityAttributes>?
+    #endif
 
     var isActive: Bool { task != nil && !finished }
 
@@ -192,7 +197,10 @@ final class FocusSessionController {
     }
 
     // MARK: - Live Activity
+    // ActivityKit-only; every method here is a no-op on platforms without it, so call sites
+    // elsewhere in this file never need their own platform checks.
 
+    #if canImport(ActivityKit)
     private func currentContentState() -> FocusActivityAttributes.ContentState? {
         guard let plan, let phase = currentPhase else { return nil }
         let position = plan.focusPhases.firstIndex(where: { $0.id == phase.id })
@@ -207,22 +215,29 @@ final class FocusSessionController {
             phaseTotalSeconds: max(1, phase.minutes * 60)
         )
     }
+    #endif
 
     private func startActivity() {
+        #if canImport(ActivityKit)
         guard ActivityAuthorizationInfo().areActivitiesEnabled, let state = currentContentState() else { return }
         let attributes = FocusActivityAttributes(taskTitle: task?.title ?? "Focus")
         activity = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: nil))
+        #endif
     }
 
     private func updateActivity() {
+        #if canImport(ActivityKit)
         guard let activity, let state = currentContentState() else { return }
         Task { await activity.update(.init(state: state, staleDate: nil)) }
+        #endif
     }
 
     private func endActivity() {
+        #if canImport(ActivityKit)
         guard let activity else { return }
         self.activity = nil
         Task { await activity.end(nil, dismissalPolicy: .default) }
+        #endif
     }
 
     /// Every remaining boundary, queued with the system up front. These are what actually tell

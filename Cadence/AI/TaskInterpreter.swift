@@ -39,7 +39,10 @@ struct TaskInterpreter {
                     input: input, now: now, calendar: calendar,
                     workdayStartMinutes: workdayStartMinutes, workdayEndMinutes: workdayEndMinutes
                 ),
-                as: OnDeviceResponse.self
+                as: OnDeviceResponse.self,
+                // The user is staring at a spinner in place of the Add button — the local
+                // parse is already done, so don't make them wait long for a refinement.
+                timeout: .seconds(5)
             )
             return Outcome(parsed: merge(response, into: local, now: now))
         } catch {

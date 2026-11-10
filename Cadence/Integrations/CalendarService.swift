@@ -50,6 +50,12 @@ final class CalendarService {
         loadedEvents.removeAll { $0.key == key }
     }
 
+    #if os(iOS)
+    private static let settingsPathHint = "iOS Settings → Privacy & Security → Calendars"
+    #else
+    private static let settingsPathHint = "System Settings → Privacy & Security → Calendars"
+    #endif
+
     func requestAccess() async {
         let status = EKEventStore.authorizationStatus(for: .event)
         switch status {
@@ -61,7 +67,7 @@ final class CalendarService {
             authorized = false
         }
         if !authorized {
-            lastWriteError = "Calendar access isn't granted. Allow it for Cadence in iOS Settings → Privacy & Security → Calendars."
+            lastWriteError = "Calendar access isn't granted. Allow it for Cadence in \(Self.settingsPathHint)."
         }
     }
 
@@ -108,7 +114,7 @@ final class CalendarService {
     /// came from Cadence, and removable in one step by deleting that calendar.
     private func writeCalendar() -> EKCalendar? {
         guard authorized else {
-            lastWriteError = "Calendar access isn't granted. Allow it for Cadence in iOS Settings → Privacy & Security → Calendars."
+            lastWriteError = "Calendar access isn't granted. Allow it for Cadence in \(Self.settingsPathHint)."
             return nil
         }
 

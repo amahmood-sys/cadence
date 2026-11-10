@@ -27,7 +27,7 @@ struct ScheduleView: View {
                 guard task.status != .cancelled, let start = task.scheduledStart else { return false }
                 return calendar.isDate(start, inSameDayAs: selectedDay)
             }
-            .sorted { $0.scheduledStart! < $1.scheduledStart! }
+            .sorted { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
     }
 
     /// Open tasks with no time at all.
@@ -65,7 +65,9 @@ struct ScheduleView: View {
                     VStack(spacing: 0) {
                         ForEach(dayTasks) { task in
                             DayRow(
-                                time: Format.clock(task.scheduledStart!),
+                                // Not force-unwrapped: "Remove the time" re-renders this row with
+                                // the time already nil, a beat before the list drops it.
+                                time: task.scheduledStart.map(Format.clock) ?? "",
                                 title: task.title,
                                 isDone: task.status == .completed,
                                 onToggle: { actions.toggle(task) },
