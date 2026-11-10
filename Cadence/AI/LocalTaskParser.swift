@@ -209,7 +209,7 @@ private struct PhraseScanner {
 
     mutating func matchDeadline() -> DayToken? {
         for keyword in ["by", "due(?:\\s+on)?", "before"] {
-            if let groups = consume(#"\b"# + keyword + #"\s+(today|tonight|tomorrow|this\s+weekend|next\s+week|end\s+of\s+(?:the\s+)?week|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b"#) {
+            if let groups = consume(#"\b"# + keyword + #"\s+(today|tonight|tomorrow|this\s+weekend|next\s+week|end\s+of\s+(?:the\s+)?week|(?:next\s+)?\#(WeekdayNames.pattern))\b"#) {
                 return DayToken.from(phrase: groups[1])
             }
         }
@@ -230,10 +230,10 @@ private struct PhraseScanner {
         if let groups = consume(#"\bin\s+(a|one|two|three|four|five|six|seven|\d+)\s+days?\b"#) {
             return .inDays(Int(NumberWords.value(groups[1]) ?? 1))
         }
-        if let groups = consume(#"\b(?:next|this|on)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"#) {
+        if let groups = consume(#"\b(?:next|this|on)\s+(\#(WeekdayNames.pattern))\b"#) {
             return .weekday(WeekdayNames.index(groups[1]), forceNext: groups[0].hasPrefix("next"))
         }
-        if let groups = consume(#"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"#) {
+        if let groups = consume(#"\b(\#(WeekdayNames.pattern))\b"#) {
             return .weekday(WeekdayNames.index(groups[1]), forceNext: false)
         }
         if consume(#"\bsometime\s+this\s+week\b"#) != nil { return .today }
@@ -306,16 +306,21 @@ extension DayToken {
 }
 
 enum WeekdayNames {
-    /// Foundation weekday numbering: 1 = Sunday.
+    /// Full names plus the short forms people actually type. No "sat"/"sun": "study for the SAT"
+    /// must not become a Saturday task. Longest alternatives first so "thurs" isn't cut to "thu".
+    static let pattern = "(?:monday|mon|tuesday|tues|tue|wednesday|weds|wed|thursday|thurs|thur|thu|friday|fri|saturday|sunday)"
+
+    /// Foundation weekday numbering: 1 = Sunday. Keyed on the first two letters so every
+    /// spelling `pattern` accepts lands on the right day.
     static func index(_ name: String) -> Int {
-        switch name.lowercased() {
-        case "sunday": 1
-        case "monday": 2
-        case "tuesday": 3
-        case "wednesday": 4
-        case "thursday": 5
-        case "friday": 6
-        case "saturday": 7
+        switch name.lowercased().prefix(2) {
+        case "su": 1
+        case "mo": 2
+        case "tu": 3
+        case "we": 4
+        case "th": 5
+        case "fr": 6
+        case "sa": 7
         default: 2
         }
     }

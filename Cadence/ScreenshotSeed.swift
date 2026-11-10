@@ -27,13 +27,17 @@ enum ScreenshotSeed {
             context.insert(task)
         }
 
-        add("Problem set 4", .study, day: 0, 9, minutes: 60, done: 55)
-        add("Stats assignment", .study, day: 0, 14, minutes: 120)
-        add("Read ch. 5 for Psych", .study, day: 0, 16, 30, minutes: 45)
+        add("Calc problem set 6", .study, day: 0, 8, 30, minutes: 60, done: 55)
+        add("Econ lecture notes", .study, day: 0, 10, minutes: 45, done: 40)
+        add("History essay outline", .study, day: 0, 11, 30, minutes: 45, done: 50)
+        add("Econ reading, ch. 7", .study, day: 0, 14, minutes: 60)
+        add("Calc study group", .study, day: 0, 16, minutes: 90)
         add("Gym", .fitness, day: 0, 18, minutes: 60)
-        add("Email lab partner", .admin, day: 0, 19, 30, minutes: 15)
-        add("Bio lab report", .study, day: 1, 10, minutes: 90)
-        add("Study group", .study, day: 2, 15, minutes: 60)
+        add("Email TA about Econ midterm", .admin, day: 0, 19, 30, minutes: 15)
+        add("Calc quiz review", .study, day: 1, 10, minutes: 60)
+        add("Econ problem set", .study, day: 2, 10, minutes: 90)
+        add("History reading", .study, day: 3, 14, minutes: 60)
+        add("Gym", .fitness, day: 4, 9, minutes: 60)
         context.insert(TaskItem(title: "Buy printer ink", estimatedMinutes: 15, category: .errand))
         try? context.save()
     }
