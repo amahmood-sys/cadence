@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var navigator = Navigator()
     @State private var capture = CaptureModel()
     @State private var showCapture = false
+    @AppStorage("cadence.introSeen") private var introSeen = false
 
     // Drives phase advancement from the root, so a session keeps moving when its screen is closed.
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -91,6 +92,9 @@ struct RootView: View {
             // Create the record on demand instead of showing an empty sheet if it's missing.
             SettingsView(preferences: preferences.first ?? makePreferences())
         }
+        .fullScreenCover(isPresented: Binding(get: { !introSeen }, set: { introSeen = !$0 })) {
+            IntroView { introSeen = true }
+        }
         .fullScreenCover(isPresented: Binding(
             get: { navigator.showFocusScreen },
             set: { navigator.showFocusScreen = $0 }
@@ -136,6 +140,8 @@ struct RootView: View {
             #if DEBUG
             ScreenshotSeed.runIfRequested(context)
             #endif
+            // Permission prompts would otherwise cover the intro on first launch.
+            while !introSeen { try? await Task.sleep(for: .milliseconds(300)) }
             await NotificationService.requestAuthorization()
             await calendarService.requestAccess()
             calendarService.refresh(from: Date())
