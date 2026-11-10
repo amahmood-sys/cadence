@@ -270,45 +270,38 @@
   <header class="masthead">
     <p class="eyebrow">Cadence</p>
     <h1>Privacy Policy</h1>
-    <p class="dek">What Cadence stores, what it reads, and the one thing that ever leaves your
-    device — and only when you've turned it on.</p>
-    <p class="updated">LAST UPDATED — August 30, 2026</p>
+    <p class="dek">Cadence keeps your data on your device. It has no servers, no accounts and no
+    network code. The only time your data moves is if you turn on iCloud sync.</p>
+    <p class="updated">LAST UPDATED — November 10, 2026</p>
   </header>
 
   <div class="glance">
     <div class="glance-col stays">
       <h3>Stays on your device</h3>
       <ul>
-        <li>Every task, reflection entry, and focus session you record</li>
-        <li>Your calendar — read by default; if you opt in, Cadence also writes to a calendar
-        it creates for itself, never your own</li>
-        <li>Your journal, always — regardless of any AI setting</li>
-        <li>Your DeepSeek API key, held in the iOS Keychain</li>
+        <li>Every task, reflection entry, focus session and preference</li>
+        <li>What you type when capturing a task, including when the AI reads it</li>
+        <li>Your calendar events, which Cadence only reads to find free time</li>
+        <li>Your journal, always</li>
       </ul>
     </div>
     <div class="glance-col leaves">
-      <h3>Leaves your device, if you turn AI on</h3>
+      <h3>Moves only if you turn on iCloud sync</h3>
       <ul>
-        <li>The text you type when capturing a task</li>
-        <li>Short, on-device-computed trend statements — only if you separately allow it</li>
-        <li>Today's journal entry — only while you tap "Read my day," and only if allowed</li>
+        <li>Your Cadence data, copied to your own private iCloud account so your other devices
+        can see it. The developer can't read it.</li>
       </ul>
     </div>
   </div>
 
   <section>
     <p class="eyebrow">Overview</p>
-    <h2>Cadence is built to need your trust as little as possible</h2>
+    <h2>Nothing to send, nowhere to send it</h2>
     <p>
-      Cadence is a personal task-planning and reflection app for iPhone and iPad. It has no
-      account system, no ad network, and no analytics service watching how you use it. Nearly
-      everything it does — capturing a task, scheduling it around your calendar, running a
-      focus timer, writing a reflection — happens entirely on your device, using no network
-      connection at all.
-    </p>
-    <p>
-      The one exception is the optional AI layer, covered in detail below. It is off by default
-      for anything sensitive, and every AI feature works — a little more simply — without it.
+      Cadence is a task-planning and reflection app for iPhone and iPad. It has no account
+      system, no ads, no analytics and no server of its own. The app contains no code that
+      connects to the internet. Capturing a task, scheduling it around your calendar, running a
+      focus timer and writing a reflection all happen on your device.
     </p>
   </section>
 
@@ -316,27 +309,49 @@
     <p class="eyebrow">On your device</p>
     <h2>What Cadence stores</h2>
     <p>
-      Every task, reflection entry, focus session, and preference you create is stored locally
-      in an on-device database, inside a container shared only between the Cadence app and its
-      Home Screen widget — not with any other app on your phone, and not with Apple, unless you
-      separately turn on iCloud-based sync (below). Deleting Cadence deletes this data.
+      Your tasks, reflections, focus sessions and preferences are stored in an on-device
+      database. That database is shared only between the Cadence app and its widgets. Deleting
+      Cadence deletes this data from that device.
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">On-device AI</p>
+    <h2>Apple's on-device model, and nothing else</h2>
+    <p>
+      When your device supports it, Cadence uses Apple's built-in on-device language model
+      (part of Apple Intelligence) to understand what you type, like "history essay thurs 1hr".
+      With "Include reflections" on, it also uses that model to write a short read-back of your
+      day. The model runs on your iPhone or iPad. Your text is not sent to Apple, to the
+      developer or to any AI company.
+    </p>
+    <div class="callout safe">
+      <div class="dot"></div>
+      <p>
+        <strong>Past reflections are never given to the model.</strong> For patterns over time,
+        Cadence computes short statements on your device (for example "mentioned tiredness on 4
+        of 9 days"), and only those statements are given to the model, never your own words from
+        earlier days.
+      </p>
+    </div>
+    <p class="note">
+      You can turn the AI off in Settings with "Use on-device AI". Capture still works fully
+      without it, using a built-in parser.
     </p>
   </section>
 
   <section>
     <p class="eyebrow">Calendar</p>
-    <h2>Reading is read-only; writing is a separate, opt-in switch</h2>
+    <h2>Reading is read-only; writing is a separate switch</h2>
     <p>
       If you grant calendar access, Cadence reads your existing events so it can suggest task
-      times that don't collide with something you've already committed to. What it reads never
-      leaves your device — it's used purely, in the moment, to compute a suggested time. Reading
-      never creates, edits, or deletes anything in your existing calendars.
+      times that don't clash with them. Reading never changes your calendars, and the events
+      never leave your device.
     </p>
     <p>
-      Separately, turning on "Add scheduled tasks to your calendar" in Settings makes Cadence
-      create its own dedicated "Cadence" calendar and write a matching event there whenever a
-      task gets a scheduled time — it never writes into your personal or work calendars. This is
-      off by default. Turning it back off removes every event Cadence created.
+      If you turn on "Add tasks to your calendar" in Settings, Cadence creates its own
+      "Cadence" calendar and adds events there for tasks you schedule. It never writes into your
+      other calendars. This is off by default.
     </p>
   </section>
 
@@ -344,63 +359,20 @@
     <p class="eyebrow">Notifications</p>
     <h2>Scheduled by your phone, not by a server</h2>
     <p>
-      Task reminders, focus-timer alerts, and reflection prompts are all local notifications,
-      scheduled directly on your device by iOS itself. No push server is involved, and Cadence
-      has no way to send you a notification remotely.
+      Reminders, focus-timer alerts, reflection prompts and quotes are local notifications that
+      iOS schedules on your device. Cadence has no way to send you a notification remotely.
     </p>
   </section>
 
   <section>
-    <p class="eyebrow">The AI layer — optional</p>
-    <h2>What happens if you turn it on</h2>
+    <p class="eyebrow">Sync, optional</p>
+    <h2>Your own iCloud, not a server we run</h2>
     <p>
-      Cadence can use an AI model, provided by <strong>DeepSeek</strong>, to help interpret what
-      you type and to offer a more thoughtful reading of your daily reflection. This layer is
-      off unless you explicitly enable it in Settings and add your own DeepSeek API key — Cadence
-      does not include or bundle any AI access itself.
-    </p>
-    <div class="callout">
-      <div class="dot"></div>
-      <p>
-        <strong>When AI is on</strong>, the plain text you type into quick capture (e.g. "gym
-        tomorrow at 6pm") is sent to DeepSeek's API over an encrypted connection, so it can help
-        identify the task, timing, and category. Nothing is scheduled from that response until
-        you approve it.
-      </p>
-    </div>
-    <div class="callout safe">
-      <div class="dot"></div>
-      <p>
-        <strong>Your reflections are different, and further protected.</strong> Sharing today's
-        journal entry with the AI is a second, separate toggle, off by default even when the AI
-        layer is otherwise on. Past reflections are never sent — Cadence computes a few short,
-        anonymous trend statements from your history entirely on-device (e.g. "you've reflected
-        4 days in a row"), and only those statements — never your own words from a prior day —
-        are eligible to be included.
-      </p>
-    </div>
-    <p>
-      Your API key is stored in the iOS Keychain, not in Cadence's own database, and is sent
-      only directly to DeepSeek alongside each request — Cadence's developer never receives or
-      sees it. Once your text reaches DeepSeek, it is handled under
-      <a href="https://www.deepseek.com/en/privacy-policy" target="_blank" rel="noopener">DeepSeek's own privacy policy</a>,
-      which we encourage you to read if you plan to use this layer.
-    </p>
-    <p class="note">
-      Every AI-assisted feature — capture, scheduling, reflection, and reminder creation — has an
-      on-device fallback and remains fully usable with the AI layer off. Turning it off does not
-      remove functionality; it removes the network request.
-    </p>
-  </section>
-
-  <section>
-    <p class="eyebrow">Sync — optional</p>
-    <h2>A file you control, not a server we run</h2>
-    <p>
-      If you turn on sync, Cadence writes your tasks and reflections to a single file you choose
-      — typically somewhere in iCloud Drive. Apple's own iCloud service is what actually moves
-      that file between your devices; Cadence has no server of its own and never transmits this
-      data anywhere else. Turning sync off, or removing the file, stops this immediately.
+      If you turn on iCloud sync, Apple copies your Cadence data to the private database in your
+      own iCloud account, so it appears on your other devices signed in to the same Apple
+      Account. Apple handles this under
+      <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple's privacy policy</a>.
+      The developer has no access to your iCloud data.
     </p>
   </section>
 
@@ -408,11 +380,11 @@
     <p class="eyebrow">What Cadence does not do</p>
     <h2>No accounts, no ads, no tracking</h2>
     <ul class="plain">
-      <li>No sign-up, login, or account of any kind — there is nothing to create.</li>
-      <li>No advertising, and no advertising SDKs of any kind.</li>
-      <li>No analytics or crash-reporting service watching your usage.</li>
-      <li>No data is sold, rented, or shared for marketing, by Cadence or anyone on its behalf.</li>
-      <li>No cross-app or cross-site tracking — Cadence has nothing to track you with.</li>
+      <li>No sign-up, login or account of any kind.</li>
+      <li>No advertising, and no advertising SDKs.</li>
+      <li>No analytics or crash-reporting service.</li>
+      <li>No data is collected, sold or shared, by Cadence or anyone on its behalf.</li>
+      <li>No tracking across apps or websites.</li>
     </ul>
   </section>
 
@@ -420,11 +392,10 @@
     <p class="eyebrow">Your choices</p>
     <h2>Turning any of this off</h2>
     <p>
-      Every optional behavior described above has its own switch in Settings: the AI layer,
-      reflection sharing specifically, calendar access (revocable any time in iOS Settings),
-      calendar write-sync, and sync. Removing your DeepSeek key from Settings deletes it from
-      the Keychain immediately. Deleting the app removes every task, reflection, and preference
-      stored on that device.
+      Each optional feature has its own switch in Settings: on-device AI, including reflections,
+      calendar events, adding tasks to your calendar, and iCloud sync. Calendar and notification
+      permissions can also be changed any time in iOS Settings. Deleting the app removes
+      everything it stored on that device.
     </p>
   </section>
 
@@ -432,8 +403,8 @@
     <p class="eyebrow">Children</p>
     <h2>Not directed at children</h2>
     <p>
-      Cadence is a general-audience productivity tool and is not directed at children under 13.
-      It does not knowingly collect personal information from children.
+      Cadence is a general-audience productivity app and is not directed at children under 13.
+      It does not collect personal information from anyone.
     </p>
   </section>
 
@@ -441,8 +412,8 @@
     <p class="eyebrow">Changes</p>
     <h2>If this policy changes</h2>
     <p>
-      If Cadence's data practices change in a way that affects what's described here, this page
-      will be updated and the "last updated" date above will change accordingly.
+      If Cadence's data practices change, this page will be updated and the "last updated" date
+      above will change.
     </p>
   </section>
 
