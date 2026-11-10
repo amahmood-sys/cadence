@@ -23,6 +23,17 @@ struct RootView: View {
     }
 
     var body: some View {
+        content
+            // iPad gets the iPhone layout in a phone-width column (430 = iPhone 17 Pro Max
+            // width), centred on the canvas, rather than a stretched or sidebar layout.
+            .frame(maxWidth: 430)
+            // Compact class is what makes TabView draw the bottom bar instead of iPad's top pill.
+            .environment(\.horizontalSizeClass, .compact)
+            .frame(maxWidth: .infinity)
+            .background(Theme.canvas.ignoresSafeArea())
+    }
+
+    private var content: some View {
         TabView(selection: $selection) {
             Tab("Day", systemImage: "sun.max", value: Destination.day) {
                 TodayView()
@@ -34,6 +45,7 @@ struct RootView: View {
                 ReflectView()
             }
         }
+        .tabViewStyle(.tabBarOnly)
         .safeAreaInset(edge: .top) {
             if AppContainer.isUsingFallbackStore {
                 fallbackStoreBanner
