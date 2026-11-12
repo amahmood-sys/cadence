@@ -162,6 +162,32 @@ struct TaskDetailView: View {
                     }
                     .font(.subheadline)
 
+                    // Repeats hang off the start time, so the picker only exists once there is one.
+                    HStack {
+                        Text("Repeat")
+                        Spacer()
+                        Picker("Repeat", selection: Binding(
+                            get: { task.repeatRule },
+                            set: { rule in
+                                // Start the day chips on the task's own weekday, so Custom never
+                                // opens with nothing selected.
+                                if rule == .custom, task.repeatWeekdays.isEmpty, let start = task.scheduledStart {
+                                    task.repeatWeekdays = [Calendar.current.component(.weekday, from: start)]
+                                }
+                                task.repeatRule = rule
+                                save()
+                            }
+                        )) {
+                            ForEach(TaskRepeat.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                    }
+
+                    if task.repeatRule == .custom {
+                        customRepeat
+                    }
+
                     Button("Remove the time", role: .destructive) { clearSchedule() }
                         .font(.subheadline)
                 } else {
@@ -199,6 +225,71 @@ struct TaskDetailView: View {
         }
     }
 
+    private var customRepeat: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Stepper(
+                    "Every \(task.repeatInterval == 1 ? "" : "\(task.repeatInterval) ")\(task.repeatUnit.label(count: task.repeatInterval))",
+                    value: Binding(get: { task.repeatInterval }, set: { task.repeatInterval = $0; save() }),
+                    in: 1...30
+                )
+                .font(.subheadline)
+                Menu {
+                    ForEach(RepeatUnit.allCases, id: \.self) { unit in
+                        Button {
+                            task.repeatUnit = unit
+                            save()
+                        } label: {
+                            label(unit.label(count: 2).capitalized, checked: unit == task.repeatUnit)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(task.repeatUnit.label(count: 2).capitalized)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    }
+                    .font(.subheadline)
+                    .frame(minHeight: 32)
+                }
+                // Without this the stepper squeezes the menu and clips "Months" to "onths".
+                .fixedSize()
+            }
+
+            if task.repeatUnit == .week {
+                weekdayChips
+            }
+        }
+    }
+
+    private var weekdayChips: some View {
+        let calendar = Calendar.current
+        let symbols = calendar.veryShortWeekdaySymbols
+        // Calendar weekdays are 1 = Sunday; rotate so the row starts on the locale's first day.
+        let order = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
+        return HStack(spacing: 6) {
+            ForEach(order, id: \.self) { day in
+                let on = task.repeatWeekdays.contains(day)
+                Button {
+                    var days = task.repeatWeekdays
+                    if on { days.remove(day) } else { days.insert(day) }
+                    // Keep at least one day; an empty set would quietly mean "the start's weekday".
+                    guard !days.isEmpty else { return }
+                    task.repeatWeekdays = days
+                    save()
+                } label: {
+                    Text(symbols[day - 1])
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(on ? Theme.onAccent : .primary)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(on ? Theme.accent : Theme.sheetControl, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(calendar.weekdaySymbols[day - 1])
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+
     /// Opens the picker somewhere sensible instead of defaulting to this exact second.
     private var defaultStart: Date {
         let calendar = Calendar.current
@@ -224,6 +315,7 @@ struct TaskDetailView: View {
     private func clearSchedule() {
         task.scheduledStart = nil
         task.scheduledEnd = nil
+        task.repeatRule = .never
         if task.status == .scheduled { task.status = .inbox }
         NotificationService.cancelTaskReminder(for: task)
         calendarService.removeEvent(for: task)

@@ -16,6 +16,7 @@ struct TaskActions {
         let previousStatus = task.status
         let previousCompletedAt = task.completedAt
         let previousActual = task.actualMinutes
+        var spawned: TaskItem?
 
         withAnimation(.snappy(duration: 0.28)) {
             if wasCompleted {
@@ -27,6 +28,7 @@ struct TaskActions {
                 session.discardIfTracking(task, context: context)
                 task.complete()
                 NotificationService.cancelTaskReminder(for: task)
+                spawned = continueSeries(after: task)
             }
         }
         try? context.save()
@@ -38,6 +40,12 @@ struct TaskActions {
                 task.status = previousStatus
                 task.completedAt = previousCompletedAt
                 task.actualMinutes = previousActual
+                if let spawned {
+                    task.repeatRaw = spawned.repeatRaw
+                    NotificationService.cancelTaskReminder(for: spawned)
+                    calendarService.removeEvent(for: spawned)
+                    context.delete(spawned)
+                }
             }
             try? context.save()
             WidgetBridge.refresh(context: context)
@@ -45,6 +53,22 @@ struct TaskActions {
                 NotificationService.scheduleTaskReminder(for: task)
             }
         }
+    }
+
+    /// Creates the next task in a repeating series and moves the rule onto it, so un-ticking
+    /// and re-ticking the finished one can't create a second copy. Caller saves.
+    @discardableResult
+    func continueSeries(after task: TaskItem) -> TaskItem? {
+        guard let next = task.nextOccurrence() else { return nil }
+        context.insert(next)
+        task.repeatRule = .never
+        if preferences.notificationsEnabled {
+            NotificationService.scheduleTaskReminder(for: next)
+        }
+        if preferences.calendarSyncEnabled {
+            next.calendarEventID = calendarService.syncEvent(for: next)
+        }
+        return next
     }
 
     /// Marks the task cancelled instead of removing it from the store, so the undo toast below

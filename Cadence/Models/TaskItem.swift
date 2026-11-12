@@ -77,6 +77,79 @@ enum TaskCategory: String, Codable, CaseIterable, Sendable {
     }
 }
 
+enum TaskRepeat: String, Codable, CaseIterable, Sendable {
+    case never
+    case daily
+    case weekdays
+    case weekly
+    case monthly
+    case custom
+
+    var label: String {
+        switch self {
+        case .never: "Never"
+        case .daily: "Every day"
+        case .weekdays: "Weekdays"
+        case .weekly: "Every week"
+        case .monthly: "Every month"
+        case .custom: "Custom"
+        }
+    }
+
+    /// The next occurrence strictly after `date`, keeping its time of day. `custom` needs the
+    /// task's own interval settings, so it goes through `RepeatUnit.next` instead.
+    func next(after date: Date, calendar: Calendar = .current) -> Date? {
+        switch self {
+        case .never, .custom: return nil
+        case .daily: return calendar.date(byAdding: .day, value: 1, to: date)
+        case .weekly: return calendar.date(byAdding: .weekOfYear, value: 1, to: date)
+        case .monthly: return calendar.date(byAdding: .month, value: 1, to: date)
+        case .weekdays:
+            var next = date
+            repeat {
+                guard let d = calendar.date(byAdding: .day, value: 1, to: next) else { return nil }
+                next = d
+            } while calendar.isDateInWeekend(next)
+            return next
+        }
+    }
+}
+
+enum RepeatUnit: String, Codable, CaseIterable, Sendable {
+    case day
+    case week
+    case month
+
+    func label(count: Int) -> String {
+        let word = switch self { case .day: "day"; case .week: "week"; case .month: "month" }
+        return count == 1 ? word : "\(word)s"
+    }
+
+    /// Every `interval` units after `date`. For weeks, `weekdays` (Calendar numbering, 1 = Sunday)
+    /// picks days inside each active week; empty means the same weekday as `date`.
+    func next(after date: Date, interval: Int, weekdays: Set<Int>, calendar: Calendar = .current) -> Date? {
+        let interval = max(1, interval)
+        switch self {
+        case .day: return calendar.date(byAdding: .day, value: interval, to: date)
+        case .month: return calendar.date(byAdding: .month, value: interval, to: date)
+        case .week:
+            guard !weekdays.isEmpty,
+                  let anchorWeek = calendar.dateInterval(of: .weekOfYear, for: date)?.start
+            else { return calendar.date(byAdding: .weekOfYear, value: interval, to: date) }
+            // Walk forward a day at a time; at most one full cycle plus a week is ever needed.
+            for offset in 1...(7 * interval + 7) {
+                guard let candidate = calendar.date(byAdding: .day, value: offset, to: date),
+                      weekdays.contains(calendar.component(.weekday, from: candidate)),
+                      let week = calendar.dateInterval(of: .weekOfYear, for: candidate)?.start
+                else { continue }
+                let weeksApart = calendar.dateComponents([.day], from: anchorWeek, to: week).day.map { Int(($0 + 3) / 7) } ?? 0
+                if weeksApart % interval == 0 { return candidate }
+            }
+            return nil
+        }
+    }
+}
+
 enum TaskSource: String, Codable, Sendable {
     case naturalLanguage
     case manual
@@ -126,6 +199,14 @@ final class TaskItem {
     /// calendar — nil until the task has both a time and calendar-sync turned on.
     var calendarEventID: String?
 
+    /// Only the newest task in a series carries the rule; completing it hands the rule on.
+    var repeatRaw: String = TaskRepeat.never.rawValue
+    /// Custom repeats only. Weekdays are a comma list ("2,4,6") rather than an array so the
+    /// field stays a plain CloudKit string.
+    var repeatInterval: Int = 1
+    var repeatUnitRaw: String = RepeatUnit.week.rawValue
+    var repeatWeekdaysRaw: String = ""
+
     init(
         title: String,
         details: String = "",
@@ -161,6 +242,43 @@ final class TaskItem {
     var category: TaskCategory {
         get { TaskCategory(rawValue: categoryRaw) ?? .personal }
         set { categoryRaw = newValue.rawValue; updatedAt = Date() }
+    }
+
+    var repeatRule: TaskRepeat {
+        get { TaskRepeat(rawValue: repeatRaw) ?? .never }
+        set { repeatRaw = newValue.rawValue; updatedAt = Date() }
+    }
+
+    var repeatUnit: RepeatUnit {
+        get { RepeatUnit(rawValue: repeatUnitRaw) ?? .week }
+        set { repeatUnitRaw = newValue.rawValue; updatedAt = Date() }
+    }
+
+    var repeatWeekdays: Set<Int> {
+        get { Set(repeatWeekdaysRaw.split(separator: ",").compactMap { Int($0) }) }
+        set { repeatWeekdaysRaw = newValue.sorted().map(String.init).joined(separator: ","); updatedAt = Date() }
+    }
+
+    func nextRepeatDate(after date: Date) -> Date? {
+        repeatRule == .custom
+            ? repeatUnit.next(after: date, interval: repeatInterval, weekdays: repeatWeekdays)
+            : repeatRule.next(after: date)
+    }
+
+    /// The following task in the series, unsaved and uninserted. Nil for one-off or untimed tasks.
+    func nextOccurrence() -> TaskItem? {
+        guard let start = scheduledStart, let nextStart = nextRepeatDate(after: start) else { return nil }
+        let next = TaskItem(title: title, details: details, estimatedMinutes: estimatedMinutes,
+                            importance: importance, category: category)
+        next.hasEstimate = hasEstimate
+        next.source = .manual
+        next.repeatRaw = repeatRaw
+        next.repeatInterval = repeatInterval
+        next.repeatUnitRaw = repeatUnitRaw
+        next.repeatWeekdaysRaw = repeatWeekdaysRaw
+        next.schedule(start: nextStart, end: nextStart.addingTimeInterval(
+            (scheduledEnd ?? start.addingTimeInterval(estimatedDuration)).timeIntervalSince(start)))
+        return next
     }
 
     var source: TaskSource {

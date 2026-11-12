@@ -8,6 +8,9 @@ struct FocusSessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(FocusSessionController.self) private var session
+    @Environment(UndoCenter.self) private var undo
+    @Environment(CalendarService.self) private var calendarService
+    @Query private var preferenceRecords: [Preferences]
     @Environment(\.requestReview) private var requestReview
     @AppStorage("lastReviewPromptVersion") private var lastReviewPromptVersion = ""
 
@@ -287,6 +290,9 @@ struct FocusSessionView: View {
                 session.commit(context: context)
                 task.complete()
                 NotificationService.cancelTaskReminder(for: task)
+                TaskActions(context: context, undo: undo, session: session, calendarService: calendarService,
+                            preferences: preferenceRecords.first ?? Preferences())
+                    .continueSeries(after: task)
                 try? context.save()
                 WidgetBridge.refresh(context: context)
                 session.clear()
