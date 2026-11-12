@@ -133,6 +133,7 @@ struct RootView: View {
             applyTheme()
             #if DEBUG
             ScreenshotSeed.runIfRequested(context)
+            await ScreenshotSeed.seedReelCalendar()
             #endif
             // Permission prompts would otherwise cover the intro on first launch.
             while !introSeen { try? await Task.sleep(for: .milliseconds(300)) }
