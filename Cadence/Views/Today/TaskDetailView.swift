@@ -227,13 +227,21 @@ struct TaskDetailView: View {
 
     private var customRepeat: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            // The sentence is the only part allowed to give way; the stepper and the unit menu
+            // keep their natural widths so "Months" can never clip.
+            HStack(spacing: 8) {
+                Text("Every \(task.repeatInterval == 1 ? "" : "\(task.repeatInterval) ")\(task.repeatUnit.label(count: task.repeatInterval))")
+                    .font(.subheadline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Stepper(
-                    "Every \(task.repeatInterval == 1 ? "" : "\(task.repeatInterval) ")\(task.repeatUnit.label(count: task.repeatInterval))",
+                    "Interval",
                     value: Binding(get: { task.repeatInterval }, set: { task.repeatInterval = $0; save() }),
                     in: 1...30
                 )
-                .font(.subheadline)
+                .labelsHidden()
+                .fixedSize()
                 Menu {
                     ForEach(RepeatUnit.allCases, id: \.self) { unit in
                         Button {
@@ -251,8 +259,10 @@ struct TaskDetailView: View {
                     .font(.subheadline)
                     .frame(minHeight: 32)
                 }
-                // Without this the stepper squeezes the menu and clips "Months" to "onths".
                 .fixedSize()
+                // Menu keeps its label's old width after a change, so "Weeks" → "Months" clipped
+                // the M. A fresh identity per unit makes it measure again.
+                .id(task.repeatUnit)
             }
 
             if task.repeatUnit == .week {
