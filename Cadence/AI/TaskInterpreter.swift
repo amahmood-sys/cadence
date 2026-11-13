@@ -70,7 +70,9 @@ struct TaskInterpreter {
             result.scheduledDay = day
         }
 
-        if let deadlineDay = validDay(response.deadline, now: now) {
+        // Only when the user actually said "by", "due" or "before" — the model otherwise
+        // invents a due date from any mentioned day, and the sheet then shows one nobody set.
+        if local.deadline != nil, let deadlineDay = validDay(response.deadline, now: now) {
             result.deadline = calendar.date(bySettingHour: 23, minute: 59, second: 0, of: deadlineDay)
         }
 

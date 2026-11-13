@@ -15,6 +15,7 @@ struct ProposalSheet: View {
     var onDurationChange: (Int?) -> Void
 
     private let durationOptions = [10, 15, 20, 30, 45, 60, 90, 120, 180, 240]
+    @State private var showDuePicker = false
 
     var body: some View {
         NavigationStack {
@@ -40,13 +41,33 @@ struct ProposalSheet: View {
                             durationChip
                             importanceChip
                             categoryChip
+                            if proposal.chosenStart != nil {
+                                repeatChip
+                            }
+                            dueChip
                         }
 
-                        // Deadline and notes
-                        if let deadline = proposal.parsed.deadline {
-                            Label("Due \(Format.relativeDay(deadline))", systemImage: "calendar.badge.exclamationmark")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                        // Inline rather than a second sheet: a sheet stacked on this one hid it
+                        // and left the stacked one unable to close.
+                        if proposal.repeatChoice.rule == .custom, proposal.chosenStart != nil {
+                            CustomRepeatEditor(
+                                interval: customBinding(\.interval),
+                                unit: customBinding(\.unit),
+                                weekdays: customBinding(\.weekdays)
+                            )
+                        }
+
+                        if showDuePicker {
+                            DatePicker(
+                                "Due",
+                                selection: Binding(
+                                    get: { proposal.parsed.deadline ?? Date() },
+                                    set: { setDue($0); showDuePicker = false }
+                                ),
+                                in: Calendar.current.startOfDay(for: Date())...,
+                                displayedComponents: .date
+                            )
+                            .datePickerStyle(.graphical)
                         }
 
                         if let note = proposal.estimateNote {
@@ -68,7 +89,8 @@ struct ProposalSheet: View {
                     if let clarification = proposal.parsed.clarification {
                         clarificationNote(clarification)
                     }
-                    if let recurrence = proposal.parsed.detectedRecurrence {
+                    // Only when the wording didn't map onto a repeat the chip could preselect.
+                    if let recurrence = proposal.parsed.detectedRecurrence, proposal.repeatChoice.rule == .never {
                         recurrenceNote(recurrence)
                     }
 
@@ -157,6 +179,87 @@ struct ProposalSheet: View {
         }
     }
 
+    private var repeatChip: some View {
+        Menu {
+            ForEach(TaskRepeat.allCases, id: \.self) { rule in
+                Button {
+                    if rule == .custom {
+                        startCustomRepeat()
+                    } else {
+                        proposal.repeatChoice = RepeatChoice(rule: rule)
+                    }
+                } label: {
+                    if rule == proposal.repeatChoice.rule {
+                        Label(rule.label, systemImage: "checkmark")
+                    } else {
+                        Text(rule.label)
+                    }
+                }
+            }
+        } label: {
+            chipLabel(
+                proposal.repeatChoice.rule == .never ? "Repeat" : proposal.repeatChoice.label,
+                system: "repeat"
+            )
+        }
+    }
+
+    /// Opens the editor seeded from the current pick, or the chosen slot's weekday, so it never
+    /// starts with no day selected.
+    private func startCustomRepeat() {
+        var choice = proposal.repeatChoice
+        if choice.rule != .custom {
+            choice = RepeatChoice(rule: .custom)
+            if let start = proposal.chosenStart {
+                choice.weekdays = [Calendar.current.component(.weekday, from: start)]
+            }
+        }
+        proposal.repeatChoice = choice
+    }
+
+    /// Any edit drops the recognised wording so the chip describes what is now set.
+    private func customBinding<V>(_ keyPath: WritableKeyPath<RepeatChoice, V>) -> Binding<V> {
+        Binding(
+            get: { proposal.repeatChoice[keyPath: keyPath] },
+            set: {
+                proposal.repeatChoice[keyPath: keyPath] = $0
+                proposal.repeatChoice.customLabel = ""
+            }
+        )
+    }
+
+    /// The next week by name covers almost every real deadline; anything further is one tap
+    /// away in the full picker.
+    private var dueChip: some View {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let days = (0..<8).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        return Menu {
+            Button("No due date") { setDue(nil) }
+            Divider()
+            ForEach(days, id: \.self) { day in
+                Button(Format.relativeDay(day)) { setDue(day) }
+            }
+            Divider()
+            Button("Pick a date…") { showDuePicker = true }
+        } label: {
+            chipLabel(
+                proposal.parsed.deadline.map { "Due \(Format.relativeDay($0))" } ?? "Due date",
+                system: "calendar.badge.exclamationmark"
+            )
+        }
+    }
+
+    /// Stored as the end of that day, matching how the parser records a spoken deadline.
+    private func setDue(_ day: Date?) {
+        let calendar = Calendar.current
+        proposal.parsed.deadline = day.flatMap {
+            calendar.date(bySettingHour: 23, minute: 59, second: 0, of: calendar.startOfDay(for: $0))
+        }
+        // The deadline bounds which days get suggested, so re-rank the times against it.
+        if proposal.hasDuration { onDurationChange(proposal.durationMinutes) }
+    }
+
     /// Carries a chevron so it reads as something you can change, not a static badge.
     private func chipLabel(_ text: String, system: String) -> some View {
         HStack(spacing: 6) {
@@ -214,7 +317,7 @@ struct ProposalSheet: View {
 
     private func recurrenceNote(_ recurrence: String) -> some View {
         Label(
-            "Sounds like this repeats \(recurrence). This one is a single task — set up a repeat in the task itself.",
+            "Sounds like this repeats \(recurrence). Pick how often under Repeat above.",
             systemImage: "repeat"
         )
         .font(.footnote)

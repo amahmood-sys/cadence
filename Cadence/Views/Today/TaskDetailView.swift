@@ -226,78 +226,11 @@ struct TaskDetailView: View {
     }
 
     private var customRepeat: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // The sentence is the only part allowed to give way; the stepper and the unit menu
-            // keep their natural widths so "Months" can never clip.
-            HStack(spacing: 8) {
-                Text("Every \(task.repeatInterval == 1 ? "" : "\(task.repeatInterval) ")\(task.repeatUnit.label(count: task.repeatInterval))")
-                    .font(.subheadline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Stepper(
-                    "Interval",
-                    value: Binding(get: { task.repeatInterval }, set: { task.repeatInterval = $0; save() }),
-                    in: 1...30
-                )
-                .labelsHidden()
-                .fixedSize()
-                Menu {
-                    ForEach(RepeatUnit.allCases, id: \.self) { unit in
-                        Button {
-                            task.repeatUnit = unit
-                            save()
-                        } label: {
-                            label(unit.label(count: 2).capitalized, checked: unit == task.repeatUnit)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(task.repeatUnit.label(count: 2).capitalized)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption)
-                    }
-                    .font(.subheadline)
-                    .frame(minHeight: 32)
-                }
-                .fixedSize()
-                // Menu keeps its label's old width after a change, so "Weeks" → "Months" clipped
-                // the M. A fresh identity per unit makes it measure again.
-                .id(task.repeatUnit)
-            }
-
-            if task.repeatUnit == .week {
-                weekdayChips
-            }
-        }
-    }
-
-    private var weekdayChips: some View {
-        let calendar = Calendar.current
-        let symbols = calendar.veryShortWeekdaySymbols
-        // Calendar weekdays are 1 = Sunday; rotate so the row starts on the locale's first day.
-        let order = (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
-        return HStack(spacing: 6) {
-            ForEach(order, id: \.self) { day in
-                let on = task.repeatWeekdays.contains(day)
-                Button {
-                    var days = task.repeatWeekdays
-                    if on { days.remove(day) } else { days.insert(day) }
-                    // Keep at least one day; an empty set would quietly mean "the start's weekday".
-                    guard !days.isEmpty else { return }
-                    task.repeatWeekdays = days
-                    save()
-                } label: {
-                    Text(symbols[day - 1])
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(on ? Theme.onAccent : .primary)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(on ? Theme.accent : Theme.sheetControl, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(calendar.weekdaySymbols[day - 1])
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
+        CustomRepeatEditor(
+            interval: Binding(get: { task.repeatInterval }, set: { task.repeatInterval = $0; save() }),
+            unit: Binding(get: { task.repeatUnit }, set: { task.repeatUnit = $0; save() }),
+            weekdays: Binding(get: { task.repeatWeekdays }, set: { task.repeatWeekdays = $0; save() })
+        )
     }
 
     /// Opens the picker somewhere sensible instead of defaulting to this exact second.

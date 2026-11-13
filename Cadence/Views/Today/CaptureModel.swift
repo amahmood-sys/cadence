@@ -1,6 +1,49 @@
 import Foundation
 import SwiftData
 
+/// A repeat picked on the approval sheet, before there is a task to hold it.
+struct RepeatChoice: Equatable {
+    var rule: TaskRepeat = .never
+    var interval = 1
+    var unit: RepeatUnit = .week
+    /// Calendar numbering, 1 = Sunday.
+    var weekdays: Set<Int> = []
+    var customLabel = ""
+
+    /// Recognised phrases keep their own wording ("Every Monday"); once edited, the label
+    /// describes the settings instead.
+    var label: String {
+        guard rule == .custom else { return rule.label }
+        if !customLabel.isEmpty { return customLabel }
+        let base = "Every \(interval == 1 ? "" : "\(interval) ")\(unit.label(count: interval))"
+        guard unit == .week, !weekdays.isEmpty else { return base }
+        let symbols = Calendar.current.shortWeekdaySymbols
+        return base + " on " + weekdays.sorted().map { symbols[$0 - 1] }.joined(separator: ", ")
+    }
+
+    /// Reads the recurrence phrase from the parse ("every monday", "daily"). Unknown wording
+    /// returns nil rather than a guess, and the sheet says what it heard instead.
+    init?(phrase: String) {
+        let p = phrase.lowercased().trimmingCharacters(in: .whitespaces)
+        let days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        switch p {
+        case "daily", "every day": rule = .daily
+        case "weekdays", "every weekday": rule = .weekdays
+        case "weekly", "every week": rule = .weekly
+        case "monthly", "every month": rule = .monthly
+        case "every other day":
+            rule = .custom; unit = .day; interval = 2; customLabel = "Every other day"
+        case "every weekend":
+            rule = .custom; weekdays = [1, 7]; customLabel = "Weekends"
+        default:
+            guard p.hasPrefix("every "), let i = days.firstIndex(of: String(p.dropFirst(6))) else { return nil }
+            rule = .custom; weekdays = [i + 1]; customLabel = "Every \(days[i].capitalized)"
+        }
+    }
+
+    init(rule: TaskRepeat = .never) { self.rule = rule }
+}
+
 struct Proposal {
     var parsed: ParsedTask
     var candidates: [ScheduleCandidate]
@@ -22,6 +65,7 @@ struct Proposal {
     var estimateNote: String?
     var aiFailure: String?
     var userChangedDuration = false
+    var repeatChoice = RepeatChoice()
 
     var selectedCandidate: ScheduleCandidate? {
         candidates.first { $0.id == selectedCandidateID } ?? candidates.first
@@ -116,7 +160,8 @@ final class CaptureModel {
             estimateNote: personalized.isPersonalized
                 ? profile.biasDescription(for: parsed.category)
                 : nil,
-            aiFailure: outcome.aiFailure
+            aiFailure: outcome.aiFailure,
+            repeatChoice: parsed.detectedRecurrence.flatMap(RepeatChoice.init(phrase:)) ?? RepeatChoice()
         )
     }
 
@@ -140,6 +185,7 @@ final class CaptureModel {
 
         inputs.durationMinutes = minutes
         inputs.importance = current.importance
+        inputs.deadline = current.parsed.deadline
 
         let candidates = engine.candidates(for: inputs, busy: lastBusy)
         current.durationMinutes = minutes
@@ -179,6 +225,12 @@ final class CaptureModel {
 
         if let start = proposal.chosenStart, let end = proposal.chosenEnd {
             task.schedule(start: start, end: end)
+            // Repeats hang off the start time, so an untimed task never gets one.
+            let choice = proposal.repeatChoice
+            task.repeatRule = choice.rule
+            task.repeatInterval = choice.interval
+            task.repeatUnit = choice.unit
+            task.repeatWeekdays = choice.weekdays
             if calendarSyncEnabled {
                 task.calendarEventID = calendarService?.syncEvent(for: task)
             }
