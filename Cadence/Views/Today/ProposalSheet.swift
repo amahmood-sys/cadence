@@ -37,14 +37,20 @@ struct ProposalSheet: View {
                             .textFieldStyle(.plain)
 
                         // Chips
-                        FlowLayout(spacing: 8) {
-                            durationChip
-                            importanceChip
-                            categoryChip
-                            if proposal.chosenStart != nil {
-                                repeatChip
+                        // Two fixed rows whose chips stretch to fill, so both rows end flush at
+                        // the same right edge instead of wrapping to ragged widths.
+                        VStack(spacing: 8) {
+                            HStack(spacing: 8) {
+                                durationChip
+                                importanceChip
+                                categoryChip
                             }
-                            dueChip
+                            HStack(spacing: 8) {
+                                if proposal.chosenStart != nil {
+                                    repeatChip
+                                }
+                                dueChip
+                            }
                         }
 
                         // Inline rather than a second sheet: a sheet stacked on this one hid it
@@ -267,12 +273,14 @@ struct ProposalSheet: View {
                 .font(.system(size: 11, weight: .semibold))
             Text(text)
                 .font(.footnote)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 44)
         .background(Color(.secondarySystemFill), in: Capsule())
         .foregroundStyle(.primary)
     }
