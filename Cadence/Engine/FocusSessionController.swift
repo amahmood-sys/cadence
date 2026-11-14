@@ -18,6 +18,26 @@ final class FocusSessionController {
     private(set) var isPaused = false
     private(set) var finished = false
 
+    // Focus Recording. `recorder` is nil for an ordinary session.
+    private(set) var recordingState: FocusRecordingState = .idle
+    private(set) var recorder: FocusRecorder?
+    private(set) var strictMode = false
+    /// Finished work-block clips, in order. Files live until deleted, saved, or swept after 24h.
+    private(set) var clips: [URL] = []
+    private(set) var countdownEndsAt: Date?
+    /// One line saying why a session that asked to record is running as a plain timer.
+    private(set) var recordingNote: String?
+    /// What ended a broken session, phrased as a plain fact.
+    private(set) var breakReason: String?
+    private var appIsActive = true
+    private var savedBrightness: CGFloat?
+    /// Bumped on every start and clear, so a clip that finishes writing after its session is
+    /// gone doesn't land in the next one.
+    private var recordingGeneration = 0
+
+    static let countdownSeconds = 3
+    static let dimmedBrightness: CGFloat = 0.1
+
     /// When the current phase ends. Nil while paused.
     private var phaseEndsAt: Date?
     /// Seconds left at the moment of pausing.
@@ -61,7 +81,10 @@ final class FocusSessionController {
 
     // MARK: - Lifecycle
 
-    func start(task: TaskItem, plan: FocusPlan, context: ModelContext) {
+    /// Pass a configured `recorder` (camera permission already granted) to record the work
+    /// blocks; pass `recordingNote` instead when recording was asked for but isn't possible.
+    func start(task: TaskItem, plan: FocusPlan, context: ModelContext,
+               recorder: FocusRecorder? = nil, strictMode: Bool = false, recordingNote: String? = nil) {
         let session = FocusSessionRecord(plannedMinutes: plan.focusMinutes, task: task)
         context.insert(session)
         record = session
@@ -77,7 +100,17 @@ final class FocusSessionController {
         phaseIndex = 0
         bankedFocusSeconds = 0
         isPaused = false
-        beginPhase(at: 0)
+        recordingGeneration += 1
+        clips = []
+        breakReason = nil
+        self.recordingNote = recordingNote
+        self.strictMode = strictMode
+        self.recorder = recorder
+        recorder?.onInterrupted = { [weak self] in self?.send(.cameraInterrupted) }
+        recordingState = .idle
+        if recorder != nil { send(.start) }
+        // The first block's clock starts when the countdown ends, not under it.
+        beginPhase(at: 0, delay: recorder == nil ? 0 : Self.countdownSeconds)
         startActivity()
     }
 
@@ -107,6 +140,10 @@ final class FocusSessionController {
     func advanceIfNeeded() {
         guard isActive, !isPaused, let plan else { return }
 
+        if recordingState == .countdown, let countdownEndsAt, countdownEndsAt <= Date() {
+            send(.countdownFinished)
+        }
+
         var didAdvance = false
 
         // A loop, not a single step: coming back from the background can land several phases
@@ -126,7 +163,10 @@ final class FocusSessionController {
             phaseStartedAt = deadline
             phaseEndsAt = deadline.addingTimeInterval(TimeInterval(plan.phases[next].minutes * 60))
             didAdvance = true
+            if plan.phases[next].kind.isBreak { send(.blockEnded) }
         }
+
+        resumeRecordingIfDue()
 
         if didAdvance {
             updateActivity()
@@ -155,13 +195,20 @@ final class FocusSessionController {
         guard let task else { return }
         record?.endedAt = Date()
         record?.elapsedMinutes = max(1, focusedSeconds / 60)
-        record?.completed = finished
+        record?.completed = finished && recordingState != .broken
         task.actualMinutes = task.focusSessionsList.reduce(0) { $0 + $1.elapsedMinutes }
         try? context.save()
         WidgetBridge.refresh(context: context)
     }
 
     func clear() {
+        send(.reset)
+        recorder = nil
+        recordingGeneration += 1
+        clips = []
+        recordingNote = nil
+        breakReason = nil
+        strictMode = false
         cancelPhaseAlerts()
         endActivity()
         task = nil
@@ -178,11 +225,12 @@ final class FocusSessionController {
 
     // MARK: - Internals
 
-    private func beginPhase(at index: Int) {
+    private func beginPhase(at index: Int, delay: Int = 0) {
         guard let plan, plan.phases.indices.contains(index) else { return }
         let phase = plan.phases[index]
-        phaseStartedAt = Date()
-        phaseEndsAt = Date().addingTimeInterval(TimeInterval(phase.minutes * 60))
+        let start = Date().addingTimeInterval(TimeInterval(delay))
+        phaseStartedAt = start
+        phaseEndsAt = start.addingTimeInterval(TimeInterval(phase.minutes * 60))
         pausedRemaining = nil
         schedulePhaseAlerts()
     }
@@ -194,6 +242,108 @@ final class FocusSessionController {
         phaseEndsAt = nil
         phaseStartedAt = nil
         pausedRemaining = nil
+        send(.timerFinished)
+    }
+
+    // MARK: - Focus Recording
+
+    /// Called by the root view on every scene-phase change. Leaving the foreground breaks a
+    /// recording; coming back may start the next block's recording.
+    func sceneChanged(active: Bool) {
+        appIsActive = active
+        if active {
+            advanceIfNeeded()
+        } else {
+            send(.leftForeground)
+        }
+    }
+
+    func holdToEnd() {
+        send(.holdCompleted)
+        finishEarly()
+    }
+
+    func strictTouch() {
+        send(.strictTouch)
+    }
+
+    func deleteClip(_ url: URL) {
+        FocusRecorder.delete(url)
+        clips.removeAll { $0 == url }
+    }
+
+    /// A break ending while the app is in the background waits for the person to come back —
+    /// a camera can't start behind the lock screen, and doing so would only break the session.
+    private func resumeRecordingIfDue() {
+        guard recordingState == .onBreak, appIsActive, currentPhase?.kind == .focus else { return }
+        send(.breakEnded)
+    }
+
+    /// The only place `recordingState` changes after `start`, and the only place its side
+    /// effects happen.
+    private func send(_ event: FocusRecordingState.Event) {
+        let old = recordingState
+        let new = old.next(event)
+        guard new != old else { return }
+        recordingState = new
+
+        switch new {
+        case .countdown:
+            countdownEndsAt = Date().addingTimeInterval(TimeInterval(Self.countdownSeconds))
+        case .recording:
+            countdownEndsAt = nil
+            recorder?.startBlock()
+            setDimmed(true)
+        case .onBreak:
+            setDimmed(false)
+            keepClip()
+        case .completed:
+            setDimmed(false)
+            countdownEndsAt = nil
+            if old == .recording { keepClip() } else { recorder?.discardBlock() }
+        case .broken:
+            setDimmed(false)
+            countdownEndsAt = nil
+            recorder?.discardBlock()
+            breakReason = switch event {
+            case .cameraInterrupted: "The camera was interrupted."
+            case .strictTouch: "The screen was touched in Strict mode."
+            default: "Cadence left the screen."
+            }
+            bankedFocusSeconds += currentPhaseFocusSeconds
+            complete()
+        case .idle:
+            setDimmed(false)
+            countdownEndsAt = nil
+            recorder?.discardBlock()
+        }
+        updateActivity()
+    }
+
+    private func keepClip() {
+        guard let recorder else { return }
+        let generation = recordingGeneration
+        Task { @MainActor in
+            guard let url = await recorder.finishBlock() else { return }
+            if generation == self.recordingGeneration {
+                self.clips.append(url)
+            } else {
+                FocusRecorder.delete(url)
+            }
+        }
+    }
+
+    /// Dim and keep awake only while the camera is rolling; every other state restores both.
+    private func setDimmed(_ dimmed: Bool) {
+        UIApplication.shared.isIdleTimerDisabled = dimmed
+        guard let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return }
+        if dimmed {
+            if savedBrightness == nil { savedBrightness = screen.brightness }
+            screen.brightness = Self.dimmedBrightness
+        } else if let savedBrightness {
+            screen.brightness = savedBrightness
+            self.savedBrightness = nil
+        }
     }
 
     // MARK: - Live Activity
@@ -212,7 +362,8 @@ final class FocusSessionController {
             isPaused: isPaused,
             endDate: phaseEndsAt ?? Date(),
             pausedRemainingSeconds: pausedRemaining ?? 0,
-            phaseTotalSeconds: max(1, phase.minutes * 60)
+            phaseTotalSeconds: max(1, phase.minutes * 60),
+            isRecording: recordingState != .idle
         )
     }
     #endif
@@ -236,7 +387,20 @@ final class FocusSessionController {
         #if canImport(ActivityKit)
         guard let activity else { return }
         self.activity = nil
-        Task { await activity.end(nil, dismissalPolicy: .default) }
+        // `.default` leaves the ended card on the Lock Screen for up to four hours, still showing
+        // its last countdown. That read as a session that never stopped.
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        #endif
+    }
+
+    /// The controller lives only in memory, so any Activity still around at launch belongs to
+    /// a session that died with the app (force-quit, crash, update) and would otherwise sit on
+    /// the Lock Screen counting down to nothing.
+    static func endOrphanedActivities() {
+        #if canImport(ActivityKit)
+        for activity in Activity<FocusActivityAttributes>.activities {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
         #endif
     }
 

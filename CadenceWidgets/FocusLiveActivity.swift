@@ -30,6 +30,7 @@ struct FocusLiveActivity: Widget {
                             countdown(context: context, font: .system(size: 28, weight: .semibold, design: .rounded))
                                 .foregroundStyle(Self.accent)
                         }
+                        if !(context.state.isRecording && !context.state.isBreak) {
                         HStack(spacing: 10) {
                             Button(intent: TogglePauseFocusIntent()) {
                                 Text(context.state.isPaused ? "Resume" : "Pause")
@@ -47,15 +48,16 @@ struct FocusLiveActivity: Widget {
                             }
                         }
                         .buttonStyle(.plain)
+                        }
                     }
                     .padding(.top, 4)
                 }
             } compactLeading: {
                 // Fixed widths on both sides — left unconstrained, the compact pill grows to
                 // fill nearly the whole status bar instead of hugging the sensor housing.
-                Image(systemName: context.state.isBreak ? "cup.and.saucer.fill" : "timer")
+                Image(systemName: icon(context))
                     .font(.caption)
-                    .foregroundStyle(Self.accent)
+                    .foregroundStyle(iconColor(context))
                     .frame(width: 18)
             } compactTrailing: {
                 countdown(context: context, font: .system(size: 15, weight: .semibold, design: .rounded))
@@ -63,8 +65,8 @@ struct FocusLiveActivity: Widget {
                     .foregroundStyle(Self.accent)
                     .frame(width: 46, alignment: .trailing)
             } minimal: {
-                Image(systemName: context.state.isBreak ? "cup.and.saucer.fill" : "timer")
-                    .foregroundStyle(Self.accent)
+                Image(systemName: icon(context))
+                    .foregroundStyle(iconColor(context))
             }
             .widgetURL(URL(string: "cadence://focus"))
         }
@@ -99,9 +101,19 @@ struct FocusLiveActivity: Widget {
         }
     }
 
+    private func icon(_ context: ActivityViewContext<FocusActivityAttributes>) -> String {
+        if context.state.isBreak { return "cup.and.saucer.fill" }
+        return context.state.isRecording ? "record.circle" : "timer"
+    }
+
+    private func iconColor(_ context: ActivityViewContext<FocusActivityAttributes>) -> Color {
+        context.state.isRecording && !context.state.isBreak ? .red : Self.accent
+    }
+
     private func subtitle(context: ActivityViewContext<FocusActivityAttributes>) -> String {
         let state = context.state
-        let place = state.isBreak ? state.phaseLabel : "Block \(state.phaseNumber) of \(state.totalFocusBlocks)"
+        var place = state.isBreak ? state.phaseLabel : "Block \(state.phaseNumber) of \(state.totalFocusBlocks)"
+        if state.isRecording { place = state.isBreak ? "Recorded session · \(place)" : "Recording · \(place)" }
         if state.isPaused { return "\(place) · Paused" }
         return "\(place) · until \(state.endDate.formatted(date: .omitted, time: .shortened))"
     }

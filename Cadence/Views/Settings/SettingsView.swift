@@ -140,6 +140,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Strict mode", isOn: $preferences.focusStrictMode)
+                } header: {
+                    Text("Focus Recording")
+                } footer: {
+                    Text("In a recorded session, any touch other than Hold to end stops the session and deletes the recording.")
+                }
+
+                Section {
                     NavigationLink("Quotes and reminders") { quotesAndReminders }
                 }
 
@@ -169,6 +177,7 @@ struct SettingsView: View {
             .onChange(of: preferences.shareReflectionsWithAI) { _, _ in persist() }
             .onChange(of: preferences.calendarSyncEnabled) { _, _ in persist() }
             .onChange(of: preferences.notificationsEnabled) { _, _ in persist() }
+            .onChange(of: preferences.focusStrictMode) { _, _ in persist() }
             .onDisappear { persist() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

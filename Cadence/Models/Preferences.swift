@@ -48,6 +48,8 @@ final class Preferences {
     var dashboardModuleOrder: [String] = DashboardModule.allCases.map(\.rawValue)
     var hiddenModules: [String] = []
     var themeRawValue: String = AppTheme.slate.rawValue
+    /// Focus Recording: any touch other than Hold to end breaks the session.
+    var focusStrictMode: Bool = false
 
     init() {}
 

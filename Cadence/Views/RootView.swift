@@ -15,6 +15,7 @@ struct RootView: View {
     @State private var capture = CaptureModel()
     @State private var showCapture = false
     @AppStorage("cadence.introSeen") private var introSeen = false
+    @AppStorage("cadence.whatsNewSeen") private var whatsNewSeen = ""
 
     // Drives phase advancement from the root, so a session keeps moving when its screen is closed.
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -87,7 +88,17 @@ struct RootView: View {
             SettingsView(preferences: preferences.first ?? makePreferences())
         }
         .fullScreenCover(isPresented: Binding(get: { !introSeen }, set: { introSeen = !$0 })) {
-            IntroView { introSeen = true }
+            IntroView {
+                // A new install has nothing to compare against, so it skips What's new.
+                whatsNewSeen = WhatsNewView.release
+                introSeen = true
+            }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { introSeen && whatsNewSeen != WhatsNewView.release },
+            set: { if !$0 { whatsNewSeen = WhatsNewView.release } }
+        )) {
+            WhatsNewView { whatsNewSeen = WhatsNewView.release }
         }
         .fullScreenCover(isPresented: Binding(
             get: { navigator.showFocusScreen },
@@ -115,8 +126,10 @@ struct RootView: View {
             calendarService.refresh(from: Date())
         }
         .onChange(of: scenePhase) { _, phase in
+            // Before the guard: going inactive is what breaks a recorded focus session.
+            focus.sceneChanged(active: phase == .active)
             guard phase == .active else { return }
-            focus.advanceIfNeeded()
+            FocusRecorder.sweepOldClips()
             refillRandomReminders()
             // Catches the widget up on whatever iCloud merged in while this device was closed.
             WidgetBridge.refresh(context: context)
@@ -129,8 +142,10 @@ struct RootView: View {
             // through these hooks.
             FocusIntentBridge.togglePause = { focus.isPaused ? focus.resume() : focus.pause() }
             FocusIntentBridge.finishEarly = { if focus.isActive { focus.finishEarly() } }
+            if !focus.isActive { FocusSessionController.endOrphanedActivities() }
             ensurePreferences()
             applyTheme()
+            FocusRecorder.sweepOldClips()
             #if DEBUG
             ScreenshotSeed.runIfRequested(context)
             await ScreenshotSeed.seedReelCalendar()

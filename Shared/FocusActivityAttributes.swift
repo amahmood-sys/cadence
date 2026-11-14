@@ -23,6 +23,10 @@ struct FocusActivityAttributes: ActivityAttributes {
         var pausedRemainingSeconds: Int
         /// Length of the current phase, so the progress bar can show how far through it is.
         var phaseTotalSeconds: Int
+        /// A Focus Recording session. During a work block the camera is rolling and the
+        /// Activity drops its buttons, since nothing may interrupt it; during a break it only
+        /// labels the session.
+        var isRecording: Bool
     }
 
     let taskTitle: String

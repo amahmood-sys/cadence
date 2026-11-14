@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import SwiftData
 import StoreKit
@@ -18,6 +19,9 @@ struct FocusSessionView: View {
 
     @State private var structure: FocusStructure = .pomodoro25
     @State private var draftPlan: FocusPlan?
+    /// Per session, never remembered — recording should always be a deliberate choice.
+    @State private var recordSession = false
+    @State private var starting = false
 
     /// A focus plan has to be some length. A task carrying no duration gets a standard block
     /// to plan against — the structure picker below is where that gets adjusted.
@@ -95,11 +99,25 @@ struct FocusSessionView: View {
                 }
             }
 
+            Toggle(isOn: $recordSession) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Record this session")
+                        .font(.body.weight(.semibold))
+                    Text("A timelapse from the front camera. It stays on this device.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .tint(Theme.accent)
+
             Spacer()
 
             Button(action: {
-                guard let draftPlan else { return }
-                session.start(task: task, plan: draftPlan, context: context)
+                starting = true
+                Task {
+                    await startSession()
+                    starting = false
+                }
             }) {
                 Text("Start \(Format.duration(minutes: planningMinutes))")
                     .font(.body.weight(.semibold))
@@ -108,6 +126,7 @@ struct FocusSessionView: View {
                     .background(Theme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
+            .disabled(starting)
 
             Button("Not now") { dismiss() }
                 .font(.body)
@@ -116,6 +135,33 @@ struct FocusSessionView: View {
         .padding(.horizontal, 24)
         .padding(.top, 32)
         .padding(.bottom, 16)
+    }
+
+    /// Camera permission is settled here, before the session exists, so its system alert
+    /// can't count as leaving the app mid-recording.
+    private func startSession() async {
+        guard let draftPlan else { return }
+        guard recordSession else {
+            session.start(task: task, plan: draftPlan, context: context)
+            return
+        }
+        var recorder: FocusRecorder?
+        var note: String?
+        if !FocusRecorder.hasFrontCamera {
+            note = "This device has no front camera, so this is a regular timer."
+        } else if await AVCaptureDevice.requestAccess(for: .video) {
+            let candidate = FocusRecorder()
+            do {
+                try candidate.configure()
+                recorder = candidate
+            } catch {
+                note = "The camera couldn't start, so this is a regular timer."
+            }
+        } else {
+            note = "Camera access is off in Settings, so this is a regular timer."
+        }
+        session.start(task: task, plan: draftPlan, context: context, recorder: recorder,
+                      strictMode: preferenceRecords.first?.focusStrictMode ?? false, recordingNote: note)
     }
 
     // MARK: - Running
@@ -143,6 +189,7 @@ struct FocusSessionView: View {
         return ZStack {
             Color(red: 0.078, green: 0.086, blue: 0.102).ignoresSafeArea()
             runningLayout(phase: phase, remaining: remaining, progress: progress)
+            if session.recordingState.isLocked { recordingLayer }
         }
         .environment(\.colorScheme, .dark)
         .animation(.snappy, value: remaining)
@@ -153,8 +200,10 @@ struct FocusSessionView: View {
     private var onDarkAccent: Color { Theme.accent }
 
     private func runningLayout(phase: FocusPhase?, remaining: Int, progress: Double) -> some View {
-        VStack(spacing: 0) {
+        let locked = session.recordingState.isLocked
+        return VStack(spacing: 0) {
             HStack {
+                if !locked {
                 Button {
                     dismiss()
                 } label: {
@@ -166,6 +215,7 @@ struct FocusSessionView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close timer")
+                }
                 Spacer()
                 if let plan = session.plan {
                     let focusPhases = plan.phases.filter { $0.kind == .focus }
@@ -186,6 +236,14 @@ struct FocusSessionView: View {
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
+                if let note = session.recordingNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                        .padding(.top, -24)
+                }
 
                 ZStack {
                     Circle()
@@ -224,6 +282,11 @@ struct FocusSessionView: View {
             Spacer(minLength: 24)
 
             HStack(spacing: 12) {
+                // Placeholder of the same height: Hold to end sits over this spot in the
+                // recording layer, and the ring above shouldn't jump when it appears.
+                if locked {
+                    Color.clear.frame(height: 56)
+                } else {
                 Button(action: {
                     session.isPaused ? session.resume() : session.pause()
                 }) {
@@ -241,10 +304,63 @@ struct FocusSessionView: View {
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .background(onDarkAccent, in: Capsule())
                 }
+                }
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
+        }
+    }
+
+    /// Covers the timer while a block records. Every touch lands on the clear layer and is
+    /// ignored (or, in Strict mode, ends the session) — except Hold to end, which sits above it.
+    private var recordingLayer: some View {
+        ZStack {
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
+                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+                    if session.strictMode { session.strictTouch() }
+                })
+                .accessibilityHidden(true)
+
+            if session.recordingState == .countdown, let endsAt = session.countdownEndsAt {
+                Color.black.opacity(0.6).ignoresSafeArea().allowsHitTesting(false)
+                Text("\(max(1, Int(endsAt.timeIntervalSinceNow.rounded(.up))))")
+                    .font(.system(size: 120, weight: .light))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .contentTransition(.numericText())
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Recording starts in a moment")
+            }
+
+            VStack {
+                HStack(alignment: .top) {
+                    if session.recordingState == .recording {
+                        Label("Recording", systemImage: "circle.fill")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .labelStyle(RecordingDotLabelStyle())
+                        Spacer()
+                        if let recorder = session.recorder {
+                            CameraPreview(session: recorder.session)
+                                .frame(width: 84, height: 112)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .accessibilityLabel("Camera preview")
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .padding(.top, 12)
+                .padding(.horizontal, 20)
+
+                Spacer()
+
+                HoldToEndButton { session.holdToEnd() }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 32)
+            }
         }
     }
 
@@ -266,27 +382,38 @@ struct FocusSessionView: View {
 
     private var finishedView: some View {
         VStack(spacing: 20) {
-            Spacer()
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 56, weight: .light))
-                .foregroundStyle(Theme.accent)
+            Spacer(minLength: 0)
+            if session.recordingState == .broken {
+                brokenHeader
+            } else {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: session.clips.isEmpty ? 56 : 36, weight: .light))
+                    .foregroundStyle(Theme.accent)
 
-            Text("Session complete")
-                .font(.title2)
-                .fontWeight(.semibold)
+                Text("Session complete")
+                    .font(.title2)
+                    .fontWeight(.semibold)
 
-            VStack(spacing: 4) {
-                Text("\(Format.duration(minutes: max(1, session.focusedSeconds / 60))) focused")
-                if let estimate = task.estimate {
-                    Text("Estimated \(Format.duration(minutes: estimate))")
-                        .foregroundStyle(.secondary)
+                VStack(spacing: 4) {
+                    Text(task.title)
+                        .multilineTextAlignment(.center)
+                    Text("\(Format.duration(minutes: max(1, session.focusedSeconds / 60))) focused")
+                    if let estimate = task.estimate {
+                        Text("Estimated \(Format.duration(minutes: estimate))")
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .font(.subheadline)
             }
-            .font(.subheadline)
 
-            Spacer()
+            // Earlier blocks' clips survive a broken session; only the one in progress is lost.
+            if !session.clips.isEmpty {
+                FocusClipsView(clips: session.clips) { session.deleteClip($0) }
+            }
 
-            Button("Mark task complete") {
+            Spacer(minLength: 0)
+
+            Button {
                 session.commit(context: context)
                 task.complete()
                 NotificationService.cancelTaskReminder(for: task)
@@ -297,9 +424,17 @@ struct FocusSessionView: View {
                 WidgetBridge.refresh(context: context)
                 session.clear()
                 dismiss()
+            } label: {
+                // Drawn by hand like Start: `.borderedProminent` keeps a white label, which
+                // vanished on a theme whose dark-mode accent is white.
+                Text("Mark task complete")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 32)
+                    .frame(minHeight: 50)
+                    .background(Theme.accent, in: Capsule())
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(.plain)
 
             Button("Keep it open") {
                 session.commit(context: context)
@@ -312,12 +447,37 @@ struct FocusSessionView: View {
         .task { await askForReviewIfEarned() }
     }
 
+    private var brokenHeader: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "video.slash")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Session broken. Recording deleted.")
+                .font(.title3)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.center)
+            Group {
+                if session.focusedSeconds >= 60 {
+                    Text("You focused for \(Format.duration(minutes: session.focusedSeconds / 60)) before it stopped.")
+                } else {
+                    Text("It stopped in the first minute.")
+                }
+                if let reason = session.breakReason {
+                    Text(reason).foregroundStyle(.secondary)
+                }
+            }
+            .font(.subheadline)
+            .multilineTextAlignment(.center)
+        }
+    }
+
     /// A finished session is the one moment the app has just delivered what it promises, so it's
     /// the right time to ask. Capped to once per app version, and only for sessions long enough
     /// to be real use rather than a test tap.
     private func askForReviewIfEarned() async {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        guard session.focusedSeconds >= 10 * 60, lastReviewPromptVersion != version else { return }
+        guard session.focusedSeconds >= 10 * 60, session.recordingState != .broken,
+              lastReviewPromptVersion != version else { return }
         lastReviewPromptVersion = version
         try? await Task.sleep(for: .seconds(1.5))
         requestReview()
@@ -367,5 +527,15 @@ struct FocusMiniBar: View {
         }
         .buttonStyle(.plain)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+/// A red dot ahead of the "Recording" text, sized to the text rather than the symbol.
+private struct RecordingDotLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(.red).frame(width: 8, height: 8)
+            configuration.title
+        }
     }
 }
