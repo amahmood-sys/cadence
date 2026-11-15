@@ -117,7 +117,9 @@ struct SettingsView: View {
                                 removeAllSyncedEvents()
                             }
                         }
-                    if preferences.calendarSyncEnabled, let error = calendarService.lastWriteError {
+                    // Also when only reading is on: with access denied the day just looks empty.
+                    if preferences.calendarSyncEnabled || (preferences.calendarEnabled && !calendarService.authorized),
+                       let error = calendarService.lastWriteError {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -316,8 +318,7 @@ struct SettingsView: View {
     /// to clean out of their calendar by hand.
     private func removeAllSyncedEvents() {
         for task in tasks where task.calendarEventID != nil {
-            calendarService.removeEvent(for: task)
-            task.calendarEventID = nil
+            if calendarService.removeEvent(for: task) { task.calendarEventID = nil }
         }
         persist()
     }

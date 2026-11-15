@@ -267,7 +267,10 @@ final class TaskItem {
 
     /// The following task in the series, unsaved and uninserted. Nil for one-off or untimed tasks.
     func nextOccurrence() -> TaskItem? {
-        guard let start = scheduledStart, let nextStart = nextRepeatDate(after: start) else { return nil }
+        guard let start = scheduledStart, var nextStart = nextRepeatDate(after: start) else { return nil }
+        // A daily task ticked off days late continues from today, not from a day already gone.
+        let today = Calendar.current.startOfDay(for: Date())
+        while nextStart < today, let later = nextRepeatDate(after: nextStart), later > nextStart { nextStart = later }
         let next = TaskItem(title: title, details: details, estimatedMinutes: estimatedMinutes,
                             importance: importance, category: category)
         next.hasEstimate = hasEstimate

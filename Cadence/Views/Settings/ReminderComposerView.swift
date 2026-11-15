@@ -20,8 +20,9 @@ struct ReminderComposerView: View {
     @State private var manualMessage = ""
     @State private var manualRepeat: ReminderRepeat = .daily
     @State private var manualTime = Date()
-    @State private var manualWindowStart = Date()
-    @State private var manualWindowEnd = Date()
+    // Start == end left nothing to pick from, so the reminder saved but never fired.
+    @State private var manualWindowStart = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var manualWindowEnd = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: Date()) ?? Date()
 
     private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
     private var aiAvailable: Bool {
@@ -200,7 +201,8 @@ struct ReminderComposerView: View {
             Section {
                 Button("Save") { saveManual() }
                     .disabled(manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        || (manualContentKind == .custom && manualMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                        || (manualContentKind == .custom && manualMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        || (manualRepeat == .random && minutesFrom(manualWindowEnd) <= minutesFrom(manualWindowStart)))
             }
         }
     }

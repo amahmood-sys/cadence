@@ -72,17 +72,32 @@ struct SchedulingEngine {
               let windowEnd = calendar.date(bySettingHour: workdayEndMinutes / 60, minute: workdayEndMinutes % 60, second: 0, of: day)
         else { return [] }
 
-        let earliest = max(windowStart, roundUp(now.addingTimeInterval(TimeInterval(leadTimeMinutes * 60))))
-        guard earliest < windowEnd else { return [] }
-
         let duration = TimeInterval(inputs.durationMinutes * 60)
-        let relevantBusy = busy.filter { $0.end > earliest && $0.start < windowEnd }
-
         var results: [ScheduleCandidate] = []
+
+        // A time the person typed is offered as itself, even outside working hours — working
+        // hours shape suggestions, they don't overrule "gym at 6am".
+        if let explicit = inputs.explicitTime, calendar.isDate(explicit, inSameDayAs: day), explicit > now,
+           inputs.deadline.map({ explicit.addingTimeInterval(duration) <= $0 }) ?? true,
+           !busy.contains(where: { $0.overlaps(start: explicit, end: explicit.addingTimeInterval(duration)) }) {
+            results.append(score(start: explicit, end: explicit.addingTimeInterval(duration), inputs: inputs,
+                                 busy: busy, dayShift: dayShift))
+        }
+
+        let earliest = max(windowStart, roundUp(now.addingTimeInterval(TimeInterval(leadTimeMinutes * 60))))
+        guard earliest < windowEnd else { return results }
+
+        let relevantBusy = busy.filter { $0.end > earliest && $0.start < windowEnd }
         var cursor = roundUp(earliest)
 
         while cursor.addingTimeInterval(duration) <= windowEnd {
             let slotEnd = cursor.addingTimeInterval(duration)
+            // "by 5pm": nothing that finishes after it.
+            if let deadline = inputs.deadline, slotEnd > deadline { break }
+            if results.contains(where: { $0.start == cursor }) {
+                cursor = cursor.addingTimeInterval(TimeInterval(granularityMinutes * 60))
+                continue
+            }
             let conflict = relevantBusy.first { $0.overlaps(start: cursor, end: slotEnd) }
 
             if let conflict {
@@ -174,7 +189,8 @@ struct SchedulingEngine {
         let minute = calendar.component(.minute, from: date)
         let remainder = minute % granularityMinutes
         let bump = remainder == 0 ? 0 : granularityMinutes - remainder
-        let stripped = calendar.date(bySetting: .second, value: 0, of: date) ?? date
+        // Truncates to the minute; `date(bySetting: .second…)` rounds forward to the next one.
+        let stripped = calendar.dateInterval(of: .minute, for: date)?.start ?? date
         return calendar.date(byAdding: .minute, value: bump, to: stripped) ?? date
     }
 }

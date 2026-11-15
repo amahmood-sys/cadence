@@ -71,7 +71,9 @@ final class CalendarService {
         }
     }
 
-    func refresh(from start: Date, days: Int = 7) {
+    /// Three weeks, so "next friday" said on a Monday still has its busy times.
+    /// shortcut: further-out days are scheduled blind, widen if people plan months ahead.
+    func refresh(from start: Date, days: Int = 21) {
         guard authorized, isEnabled else {
             loadedEvents = []
             return
@@ -121,6 +123,12 @@ final class CalendarService {
         if let id = writeCalendarIdentifier, let existing = store.calendar(withIdentifier: id) {
             return existing
         }
+        // Calendar identifiers are per device, but the calendar itself syncs: a second device
+        // must adopt the one the first created, not add another "Cadence" beside it.
+        if let existing = store.calendars(for: .event).first(where: { $0.title == "Cadence" && $0.allowsContentModifications }) {
+            UserDefaults.standard.set(existing.calendarIdentifier, forKey: Self.writeCalendarIdentifierKey)
+            return existing
+        }
 
         guard let source = store.defaultCalendarForNewEvents?.source
             ?? store.sources.first(where: { $0.sourceType == .local })
@@ -153,7 +161,7 @@ final class CalendarService {
         guard let calendar = writeCalendar() else { return nil }
 
         let event: EKEvent
-        if let id = task.calendarEventID, let existing = store.event(withIdentifier: id) {
+        if let existing = existingEvent(for: task) {
             event = existing
         } else {
             event = EKEvent(eventStore: store)
@@ -168,7 +176,9 @@ final class CalendarService {
         do {
             try store.save(event, span: .thisEvent, commit: true)
             lastWriteError = nil
-            return event.eventIdentifier
+            // The external identifier is the same on every device; `eventIdentifier` is not,
+            // and the task's stored ID travels to other devices through iCloud.
+            return event.calendarItemExternalIdentifier ?? event.eventIdentifier
         } catch {
             lastWriteError = "Couldn't save \"\(task.title)\" to the calendar: \(error.localizedDescription)"
             return nil
@@ -177,13 +187,25 @@ final class CalendarService {
 
     /// Removes the event tied to this task, if one exists — used when a task's time is cleared,
     /// the task is deleted or cancelled, or calendar sync is turned off.
-    func removeEvent(for task: TaskItem) {
-        guard let id = task.calendarEventID, let event = store.event(withIdentifier: id) else { return }
+    /// False when the event couldn't be found here (another device's, not synced yet) or
+    /// couldn't be removed — the caller should then keep the task's ID rather than orphan it.
+    @discardableResult
+    func removeEvent(for task: TaskItem) -> Bool {
+        guard let event = existingEvent(for: task) else { return false }
         do {
             try store.remove(event, span: .thisEvent, commit: true)
             lastWriteError = nil
+            return true
         } catch {
             lastWriteError = "Couldn't remove \"\(task.title)\" from the calendar: \(error.localizedDescription)"
+            return false
         }
+    }
+
+    /// Old IDs are device-local `eventIdentifier`s; newer ones are external identifiers.
+    private func existingEvent(for task: TaskItem) -> EKEvent? {
+        guard let id = task.calendarEventID else { return nil }
+        return store.event(withIdentifier: id)
+            ?? store.calendarItems(withExternalIdentifier: id).compactMap { $0 as? EKEvent }.first
     }
 }

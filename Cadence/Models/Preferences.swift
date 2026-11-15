@@ -51,7 +51,11 @@ final class Preferences {
     /// Focus Recording: any touch other than Hold to end breaks the session.
     var focusStrictMode: Bool = false
 
-    init() {}
+    /// Picks the survivor when iCloud brings in a second record (see `RootView`). Records from
+    /// before this existed read as `.distantPast`, so an established one beats a fresh device's.
+    var createdAt: Date = Date.distantPast
+
+    init() { createdAt = Date() }
 
     var theme: AppTheme {
         get { AppTheme(rawValue: themeRawValue) ?? .slate }

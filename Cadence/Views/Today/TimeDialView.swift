@@ -7,6 +7,7 @@ import SwiftData
 struct TimeDialView: View {
     @Query private var tasks: [TaskItem]
     @Query private var preferenceRecords: [Preferences]
+    @Environment(CalendarService.self) private var calendarService
     let day: Date
     let calendar: Calendar
 
@@ -31,7 +32,7 @@ struct TimeDialView: View {
                 if calendar.isDateInToday(day) { nowDot }
 
                 VStack(spacing: 2) {
-                    Text(Format.duration(minutes: freeMinutes(booked: booked)))
+                    Text(Format.duration(minutes: freeMinutes(dayTasks)))
                         .font(.title2)
                         .fontWeight(.bold)
                     Text("free")
@@ -47,7 +48,7 @@ struct TimeDialView: View {
             .frame(width: 210, height: 210)
             .padding(24)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Format.duration(minutes: freeMinutes(booked: booked))) free, \(Format.duration(minutes: done)) done, \(Format.duration(minutes: booked)) booked")
+            .accessibilityLabel("\(Format.duration(minutes: freeMinutes(dayTasks))) free, \(Format.duration(minutes: done)) done, \(Format.duration(minutes: booked)) booked")
 
             HStack(spacing: 20) {
                 legend("\(Format.duration(minutes: done)) done", opacity: 1)
@@ -115,15 +116,32 @@ struct TimeDialView: View {
 
     /// What's left of the working day after what's already booked — not the 24 hours on the
     /// dial, which would always read as nearly all free.
-    private func freeMinutes(booked: Int) -> Int {
-        func minutes(_ parts: DateComponents) -> Int { (parts.hour ?? 0) * 60 + (parts.minute ?? 0) }
-        let start = minutes(preferences.workdayStart)
-        let end = minutes(preferences.workdayEnd)
-        var from = start
-        if calendar.isDateInToday(day) {
-            from = max(start, calendar.component(.hour, from: Date()) * 60 + calendar.component(.minute, from: Date()))
+    /// Calendar events count as taken, and only what still lies ahead of now — a booking
+    /// that already passed doesn't eat into the time that's left. Overlaps count once.
+    private func freeMinutes(_ dayTasks: [TaskItem]) -> Int {
+        func at(_ parts: DateComponents) -> Date {
+            calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0, of: day) ?? day
         }
-        return max(0, (end - from) - booked)
+        let end = at(preferences.workdayEnd)
+        var from = at(preferences.workdayStart)
+        if calendar.isDateInToday(day) { from = max(from, Date()) }
+        guard end > from else { return 0 }
+
+        let taskBlocks = dayTasks
+            .filter { $0.status != .completed && $0.status != .cancelled }
+            .compactMap { task in task.scheduledStart.flatMap { start in task.scheduledEnd.map { (start, $0) } } }
+        let busy = (taskBlocks + calendarService.events(on: day).map { ($0.start, $0.end) })
+            .map { (max($0.0, from), min($0.1, end)) }
+            .filter { $0.0 < $0.1 }
+            .sorted { $0.0 < $1.0 }
+
+        var taken: TimeInterval = 0
+        var cursor = from
+        for (start, stop) in busy where stop > cursor {
+            taken += stop.timeIntervalSince(max(start, cursor))
+            cursor = stop
+        }
+        return max(0, Int((end.timeIntervalSince(from) - taken) / 60))
     }
 
     private struct Segment: Identifiable {

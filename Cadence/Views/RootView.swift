@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import Combine
+import EventKit
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
@@ -50,7 +51,8 @@ struct RootView: View {
         // An overlay, not a safe-area inset — an inset here sits on top of the tab bar
         // and makes the tabs untappable.
         .overlay(alignment: .bottom) {
-            if focus.isActive && !navigator.showFocusScreen {
+            // Kept after the session finishes: its time is only saved from the finished screen.
+            if (focus.isActive || focus.finished) && !navigator.showFocusScreen {
                 FocusMiniBar { navigator.showFocusScreen = true }
                     .padding(.leading, 20)
                     // Sits beside the FAB at the same height rather than stacked above it —
@@ -73,7 +75,7 @@ struct RootView: View {
             }
         }
         .animation(.snappy(duration: 0.2), value: selection)
-        .animation(.snappy(duration: 0.25), value: focus.isActive)
+        .animation(.snappy(duration: 0.25), value: focus.task == nil)
         .sheet(isPresented: $showCapture) {
             CaptureSheet(capture: capture)
         }
@@ -130,10 +132,17 @@ struct RootView: View {
             focus.sceneChanged(active: phase == .active)
             guard phase == .active else { return }
             FocusRecorder.sweepOldClips()
+            dedupePreferences()
             refillRandomReminders()
+            // Events added in Calendar while Cadence was in the background.
+            calendarService.refresh(from: Date())
             // Catches the widget up on whatever iCloud merged in while this device was closed.
             WidgetBridge.refresh(context: context)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            calendarService.refresh(from: Date())
+        }
+        .onChange(of: preferences.count) { _, _ in dedupePreferences() }
         .onChange(of: preferences.first?.themeRawValue) { _, _ in
             applyTheme()
         }
@@ -142,7 +151,13 @@ struct RootView: View {
             // through these hooks.
             FocusIntentBridge.togglePause = { focus.isPaused ? focus.resume() : focus.pause() }
             FocusIntentBridge.finishEarly = { if focus.isActive { focus.finishEarly() } }
-            if !focus.isActive { FocusSessionController.endOrphanedActivities() }
+            focus.restore(context: context)
+            if !focus.isActive {
+                FocusSessionController.endOrphanedActivities()
+                // A session's alerts are queued up front, so ones from a session that died with
+                // the app would keep firing. 64 is iOS's pending-notification cap, so it covers any plan.
+                NotificationService.cancelFocusAlerts(count: 64)
+            }
             ensurePreferences()
             applyTheme()
             FocusRecorder.sweepOldClips()
@@ -170,7 +185,7 @@ struct RootView: View {
             switch url.host {
             case "today": selection = .day
             case "reflect": selection = .reflect
-            case "focus": if focus.isActive { navigator.showFocusScreen = true }
+            case "focus": if focus.isActive || focus.finished { navigator.showFocusScreen = true }
             default: break
             }
         }
@@ -187,8 +202,22 @@ struct RootView: View {
                 windowEndMinutes: prefs.randomQuoteWindowEndMinutes
             )
         }
-        for rule in reminderRules where rule.isEnabled && rule.repeatPattern == .random {
+        // Every rule, not just random ones: repeating ones were only ever scheduled from the
+        // Settings control, so a fresh install, a reinstall or a second iCloud device showed
+        // them on and never fired them. Re-adding replaces by identifier.
+        for rule in reminderRules {
             NotificationService.scheduleReminderRule(rule)
+        }
+        guard let prefs = preferences.first else { return }
+        if prefs.reflectionPromptEnabled {
+            NotificationService.scheduleReflectionPrompt(minutesFromMidnight: prefs.reflectionPromptMinutes)
+        } else {
+            NotificationService.cancelReflectionPrompt()
+        }
+        if prefs.dailyMotivationEnabled {
+            NotificationService.scheduleDailyMotivation(minutesFromMidnight: prefs.dailyMotivationMinutes)
+        } else {
+            NotificationService.cancelDailyMotivation()
         }
     }
 
@@ -214,6 +243,17 @@ struct RootView: View {
         context.insert(record)
         try? context.save()
         return record
+    }
+
+    /// A second device creates its own record before iCloud delivers the first one, and every
+    /// screen reads an arbitrary `.first` — so settings didn't sync and could flip. Both devices
+    /// pick the same survivor, the oldest. Not while Settings or an undo holds a record.
+    private func dedupePreferences() {
+        guard preferences.count > 1, !navigator.showSettings, undo.pending == nil,
+              let keep = preferences.min(by: { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) })
+        else { return }
+        for record in preferences where record !== keep { context.delete(record) }
+        try? context.save()
     }
 
     private func ensurePreferences() {

@@ -103,9 +103,14 @@ final class CaptureModel {
         !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isThinking
     }
 
+    /// Bumped by `reset()`, so a proposal still being worked out when the sheet is cancelled
+    /// can't land afterwards and reopen as a stale sheet on the next "+".
+    private var submitGeneration = 0
+
     func submit(context: ModelContext, calendarEvents: [BusyInterval], preferences: Preferences) async {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        let generation = submitGeneration
 
         isThinking = true
         errorMessage = nil
@@ -120,6 +125,7 @@ final class CaptureModel {
             workdayEndMinutes: preferences.workdayEndMinutes
         )
         let outcome = await interpreter.interpret(text)
+        guard generation == submitGeneration else { return }
         let parsed = outcome.parsed
 
         let personalized = parsed.durationWasExplicit
@@ -188,11 +194,14 @@ final class CaptureModel {
         inputs.deadline = current.parsed.deadline
 
         let candidates = engine.candidates(for: inputs, busy: lastBusy)
+        // A priority or due-date change re-ranks too: keep the time the user picked if it
+        // still fits, and only count it as an edited estimate when the length really changed.
+        let pickedStart = current.selectedCandidate?.start
+        current.userChangedDuration = current.userChangedDuration || !current.hasDuration || minutes != current.durationMinutes
         current.durationMinutes = minutes
         current.hasDuration = true
         current.candidates = candidates
-        current.selectedCandidateID = candidates.first?.id
-        current.userChangedDuration = true
+        current.selectedCandidateID = candidates.first { $0.start == pickedStart }?.id ?? candidates.first?.id
         current.estimateNote = nil
 
         lastInputs = inputs
@@ -252,6 +261,7 @@ final class CaptureModel {
     }
 
     func reset() {
+        submitGeneration += 1
         input = ""
         proposal = nil
         errorMessage = nil

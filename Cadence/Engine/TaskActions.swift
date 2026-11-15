@@ -20,8 +20,10 @@ struct TaskActions {
 
         withAnimation(.snappy(duration: 0.28)) {
             if wasCompleted {
-                task.status = .scheduled
+                // An untimed task goes back to the inbox, not to "Scheduled" with no time.
+                task.status = task.scheduledStart == nil ? .inbox : .scheduled
                 task.completedAt = nil
+                if preferences.notificationsEnabled { NotificationService.scheduleTaskReminder(for: task) }
             } else {
                 // Before completing the task, so its own actualMinutes calculation sees the
                 // just-banked focus time rather than whatever the in-progress record still had.
@@ -83,13 +85,13 @@ struct TaskActions {
         withAnimation(.snappy(duration: 0.26)) {
             task.status = .cancelled
         }
+        // Before the save, so the cleared ID is actually stored.
+        if task.calendarEventID != nil, calendarService.removeEvent(for: task) {
+            task.calendarEventID = nil
+        }
         try? context.save()
         WidgetBridge.refresh(context: context)
         NotificationService.cancelTaskReminder(for: task)
-        if task.calendarEventID != nil {
-            calendarService.removeEvent(for: task)
-            task.calendarEventID = nil
-        }
 
         undo.offer("Deleted") {
             withAnimation(.snappy(duration: 0.26)) {

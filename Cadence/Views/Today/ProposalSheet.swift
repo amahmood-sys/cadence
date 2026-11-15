@@ -153,7 +153,8 @@ struct ProposalSheet: View {
                     proposal.importance = level
                     // Importance feeds the slot scoring, so re-rank the times here instead of
                     // leaving suggestions that were ranked for the old priority.
-                    onDurationChange(proposal.durationMinutes)
+                    // Not with "No duration" picked: that would quietly bring a length back.
+                    if proposal.hasDuration { onDurationChange(proposal.durationMinutes) }
                 } label: {
                     if level == proposal.importance {
                         Label(level.label, systemImage: "checkmark")
@@ -514,6 +515,9 @@ struct ProposalSheet: View {
                     .frame(height: 56)
                     .background(Theme.accent, in: Capsule())
             }
+            // A blank title would save a blank row on the Day list.
+            .disabled(proposal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .opacity(proposal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
             .padding(.horizontal, 24)
             .padding(.top, 16)
             .padding(.bottom, 44)

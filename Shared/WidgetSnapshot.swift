@@ -22,6 +22,13 @@ struct WidgetSnapshot: Codable {
     var completedToday: Int
     var plannedToday: Int
     var remainingMinutes: Int
+    /// The same view of each following day, as of its midnight. Nil in files from older builds.
+    var nextDays: [WidgetSnapshot]? = nil
+
+    /// The day the widget is actually showing: the latest one that has begun.
+    func current(at date: Date) -> WidgetSnapshot {
+        ([self] + (nextDays ?? [])).last { $0.generatedAt <= date } ?? self
+    }
 
     static let empty = WidgetSnapshot(
         generatedAt: .distantPast,

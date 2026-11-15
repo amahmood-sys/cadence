@@ -28,6 +28,8 @@ struct ReflectionEntryView: View {
             .dismissKeyboardOnTap()
             .navigationTitle(reflection.kind.title)
             .navigationBarTitleDisplayMode(.inline)
+            // Swiping the sheet down skips Close; a written entry would otherwise be left to autosave.
+            .onDisappear { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { save(); dismiss() }
@@ -140,7 +142,8 @@ struct ReflectionEntryView: View {
                 selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.surface),
                 in: Capsule()
             )
-            .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            // Not white: dark-mode accents are light, and Black & White's is white itself.
+            .foregroundStyle(selected ? AnyShapeStyle(Theme.onAccent) : AnyShapeStyle(.primary))
         }
         .buttonStyle(.plain)
     }

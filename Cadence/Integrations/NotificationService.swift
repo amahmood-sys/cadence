@@ -154,6 +154,23 @@ enum NotificationService {
         guard rule.isEnabled else { return }
 
         switch rule.repeatPattern {
+        // A repeating trigger freezes its content, so a quote would be the same one every day.
+        // Quotes get a rolling batch of one-shots instead, topped up on each foreground.
+        case .daily where rule.contentKind == .quote, .weekdays where rule.contentKind == .quote:
+            for offset in 0..<reminderDaysAhead {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: now),
+                      rule.repeatPattern == .daily || !calendar.isDateInWeekend(day),
+                      let fireDate = calendar.date(bySettingHour: rule.hour, minute: rule.minute, second: 0, of: day),
+                      fireDate > now
+                else { continue }
+                let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+                center.add(UNNotificationRequest(
+                    identifier: reminderIdentifier(rule, suffix: "random.\(offset)"),
+                    content: reminderContent(rule, on: fireDate, calendar: calendar),
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                ))
+            }
+
         case .daily:
             center.add(UNNotificationRequest(
                 identifier: reminderIdentifier(rule, suffix: "daily"),
@@ -182,7 +199,10 @@ enum NotificationService {
             for offset in 0..<reminderDaysAhead {
                 guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
                 let startOfDay = calendar.startOfDay(for: day)
-                var generator = SeededGenerator(seed: randomQuoteSeed(for: startOfDay) &+ UInt64(rule.id.hashValue.magnitude))
+                // From the UUID's bytes: `hashValue` is reseeded every launch, which moved
+                // today's time on each relaunch and could fire it twice.
+                let ruleSeed = withUnsafeBytes(of: rule.id.uuid) { $0.loadUnaligned(as: UInt64.self) }
+                var generator = SeededGenerator(seed: randomQuoteSeed(for: startOfDay) &+ ruleSeed)
                 let minute = Int.random(in: rule.windowStartMinutes..<rule.windowEndMinutes, using: &generator)
                 guard let fireDate = calendar.date(byAdding: .minute, value: minute, to: startOfDay),
                       fireDate > now

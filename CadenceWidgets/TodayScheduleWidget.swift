@@ -12,13 +12,14 @@ struct TodayProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
-        let snapshot = context.isPreview ? .preview : WidgetSnapshotStore.read()
+        let snapshot = context.isPreview ? .preview : WidgetSnapshotStore.read().current(at: Date())
         completion(TodayEntry(date: Date(), snapshot: snapshot))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
-        let snapshot = WidgetSnapshotStore.read()
+        let stored = WidgetSnapshotStore.read()
         let now = Date()
+        let snapshot = stored.current(at: now)
 
         // Refresh when the current block ends so "next up" rolls over on its own, rather
         // than waiting for the app to be opened. Falls back to a periodic nudge on an empty day.
@@ -31,6 +32,10 @@ struct TodayProvider: TimelineProvider {
         if refreshPoints.isEmpty {
             refreshPoints = [now.addingTimeInterval(60 * 30)]
         }
+
+        // Midnight starts the next day's list, whether or not the app has run since.
+        let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))
+        if let midnight { refreshPoints.append(midnight) }
 
         let entries = [TodayEntry(date: now, snapshot: snapshot)]
         completion(Timeline(entries: entries, policy: .after(refreshPoints.min() ?? now.addingTimeInterval(1800))))

@@ -16,6 +16,9 @@ struct FocusSessionView: View {
     @AppStorage("lastReviewPromptVersion") private var lastReviewPromptVersion = ""
 
     let task: TaskItem
+    /// The running or finished session's task wins over the one this screen was opened for —
+    /// opening Focus on another task must not show, or complete, it under the wrong title.
+    private var current: TaskItem { session.task ?? task }
 
     @State private var structure: FocusStructure = .pomodoro25
     @State private var draftPlan: FocusPlan?
@@ -56,7 +59,7 @@ struct FocusSessionView: View {
                 Text(task.title)
                     .font(.title)
                     .fontWeight(.bold)
-                Text("\(Format.duration(minutes: task.estimate ?? 0)) estimated · \(task.category.label)")
+                Text(task.estimate.map { "\(Format.duration(minutes: $0)) estimated · \(task.category.label)" } ?? task.category.label)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -91,7 +94,8 @@ struct FocusSessionView: View {
                                 )
                         }
                     }
-                    let startTime = Date().addingTimeInterval(TimeInterval(5 * 60))
+                    // Start begins the session at once, so that's when it starts.
+                    let startTime = Date()
                     let endTime = startTime.addingTimeInterval(TimeInterval(planningMinutes * 60))
                     Text("Starts \(Format.clock(startTime)), ends \(Format.clock(endTime))")
                         .font(.footnote)
@@ -231,7 +235,7 @@ struct FocusSessionView: View {
             Spacer(minLength: 24)
 
             VStack(spacing: 36) {
-                Text(task.title)
+                Text(current.title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
@@ -395,10 +399,10 @@ struct FocusSessionView: View {
                     .fontWeight(.semibold)
 
                 VStack(spacing: 4) {
-                    Text(task.title)
+                    Text(current.title)
                         .multilineTextAlignment(.center)
                     Text("\(Format.duration(minutes: max(1, session.focusedSeconds / 60))) focused")
-                    if let estimate = task.estimate {
+                    if let estimate = current.estimate {
                         Text("Estimated \(Format.duration(minutes: estimate))")
                             .foregroundStyle(.secondary)
                     }
@@ -414,6 +418,7 @@ struct FocusSessionView: View {
             Spacer(minLength: 0)
 
             Button {
+                let task = current
                 session.commit(context: context)
                 task.complete()
                 NotificationService.cancelTaskReminder(for: task)
@@ -497,7 +502,7 @@ struct FocusMiniBar: View {
     private var content: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                Image(systemName: session.isPaused ? "pause.fill" : "timer")
+                Image(systemName: session.finished ? "checkmark.circle" : session.isPaused ? "pause.fill" : "timer")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.accent)
 
@@ -507,14 +512,14 @@ struct FocusMiniBar: View {
                         .fontWeight(.medium)
                         .lineLimit(1)
                         .foregroundStyle(.primary)
-                    Text(session.isPaused ? "Paused" : session.phaseLabel)
+                    Text(session.finished ? "Session complete" : session.isPaused ? "Paused" : session.phaseLabel)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 8)
 
-                Text(Format.timer(session.secondsRemaining))
+                Text(session.finished ? "Review" : Format.timer(session.secondsRemaining))
                     .font(.subheadline.monospacedDigit())
                     .fontWeight(.medium)
                     .foregroundStyle(.primary)

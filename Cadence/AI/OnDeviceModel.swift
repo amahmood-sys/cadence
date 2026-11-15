@@ -55,10 +55,8 @@ enum OnDeviceModel {
         as type: Content.Type,
         timeout: Duration = .seconds(8)
     ) async throws -> Content {
-        guard case .available = availability else {
-            guard case .unavailable(let reason) = availability else { fatalError("unreachable") }
-            throw ModelError.unavailable(reason)
-        }
+        // Read once: two reads could disagree if the model finished downloading in between.
+        if case .unavailable(let reason) = availability { throw ModelError.unavailable(reason) }
 
         return try await withThrowingTaskGroup(of: Content.self) { group in
             group.addTask {

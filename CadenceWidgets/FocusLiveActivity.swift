@@ -112,6 +112,9 @@ struct FocusLiveActivity: Widget {
 
     private func subtitle(context: ActivityViewContext<FocusActivityAttributes>) -> String {
         let state = context.state
+        if context.isStale, !state.isPaused {
+            return state.isBreak ? "Break's over · open Cadence" : "Block done · open Cadence"
+        }
         var place = state.isBreak ? state.phaseLabel : "Block \(state.phaseNumber) of \(state.totalFocusBlocks)"
         if state.isRecording { place = state.isBreak ? "Recorded session · \(place)" : "Recording · \(place)" }
         if state.isPaused { return "\(place) · Paused" }

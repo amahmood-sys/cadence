@@ -14,8 +14,13 @@ struct ReflectView: View {
 
     private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
 
+    /// The day being reflected on. Rolls over at 4am, not midnight: an evening entry written
+    /// at 12:30 is about the day that just ended, not the empty one that just began.
+    private var reflectionDay: Date { Date().addingTimeInterval(-Self.dayRolloverHour * 3600) }
+    private static let dayRolloverHour: TimeInterval = 4
+
     private func today(_ kind: ReflectionKind) -> Reflection? {
-        reflections.first { Calendar.current.isDateInToday($0.date) && $0.kind == kind }
+        reflections.first { Calendar.current.isDate($0.date, inSameDayAs: reflectionDay) && $0.kind == kind }
     }
 
     private var eveningDone: Bool { today(.evening)?.hasContent == true }
@@ -26,7 +31,7 @@ struct ReflectView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                            Text(reflectionDay.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                             Text("Reflect")
@@ -79,7 +84,8 @@ struct ReflectView: View {
 
     /// The check-in that fits the time of day leads; the other sits below it as a quiet row.
     private var sessionRows: some View {
-        let evening = Calendar.current.component(.hour, from: Date()) >= 15
+        let hour = Calendar.current.component(.hour, from: Date())
+        let evening = hour >= 15 || hour < Int(Self.dayRolloverHour)
         let kinds: [ReflectionKind] = evening ? [.evening, .morning] : [.morning, .evening]
         return VStack(spacing: 12) {
             ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
@@ -196,8 +202,14 @@ struct ReflectView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                // Drawn by hand like the focus screen's buttons: `.borderedProminent` keeps a
+                // white label, unreadable on light dark-mode accents and gone on Black & White.
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.onAccent)
+                .tint(Theme.onAccent)
+                .frame(minHeight: 50)
+                .background(Theme.accent, in: Capsule())
+                .buttonStyle(.plain)
                 .disabled(isAnalyzing)
             }
         }
@@ -220,7 +232,8 @@ struct ReflectView: View {
     // MARK: - Actions
 
     private func make(_ kind: ReflectionKind) -> Reflection {
-        let entry = Reflection(kind: kind)
+        let entry = Reflection(date: reflectionDay, kind: kind)
+        entry.createdAt = Date()
         context.insert(entry)
         try? context.save()
         return entry
@@ -234,7 +247,7 @@ struct ReflectView: View {
         Task {
             defer { isAnalyzing = false }
 
-            let summary = DaySummary.build(from: tasks, on: Date())
+            let summary = DaySummary.build(from: tasks, on: reflection.date)
             let profile = ProductivityProfile.build(from: tasks)
             let trends = ReflectionTrends.build(
                 reflections: reflections.filter(\.hasContent),

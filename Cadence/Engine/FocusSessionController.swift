@@ -112,6 +112,7 @@ final class FocusSessionController {
         // The first block's clock starts when the countdown ends, not under it.
         beginPhase(at: 0, delay: recorder == nil ? 0 : Self.countdownSeconds)
         startActivity()
+        persist()
     }
 
     func pause() {
@@ -123,6 +124,7 @@ final class FocusSessionController {
         isPaused = true
         cancelPhaseAlerts()
         updateActivity()
+        persist()
     }
 
     func resume() {
@@ -133,6 +135,7 @@ final class FocusSessionController {
         isPaused = false
         schedulePhaseAlerts()
         updateActivity()
+        persist()
     }
 
     /// Called on a tick and on returning from the background. Only advances phases; the
@@ -170,6 +173,7 @@ final class FocusSessionController {
 
         if didAdvance {
             updateActivity()
+            persist()
         }
     }
 
@@ -221,6 +225,7 @@ final class FocusSessionController {
         phaseIndex = 0
         isPaused = false
         finished = false
+        persist()
     }
 
     // MARK: - Internals
@@ -243,6 +248,82 @@ final class FocusSessionController {
         phaseStartedAt = nil
         pausedRemaining = nil
         send(.timerFinished)
+        persist()
+    }
+
+    // MARK: - Surviving termination
+
+    /// iOS often ends a backgrounded app during a 25–50 minute session. Everything needed to
+    /// carry on is derived from wall-clock dates, so a small saved copy is enough to pick up
+    /// exactly where it was — or, if the plan ran out meanwhile, at its finished screen.
+    private struct Saved: Codable {
+        struct Phase: Codable { var kind: FocusPhaseKind; var minutes: Int }
+        var taskID: UUID
+        var recordID: UUID?
+        var phases: [Phase]
+        var structureName: String
+        var phaseIndex: Int
+        var isPaused: Bool
+        var finished: Bool
+        var phaseEndsAt: Date?
+        var phaseStartedAt: Date?
+        var pausedRemaining: Int?
+        var bankedFocusSeconds: Int
+        var broken: Bool
+        var breakReason: String?
+    }
+
+    private static let savedKey = "cadence.focus.session"
+
+    private func persist() {
+        guard let task, let plan else {
+            UserDefaults.standard.removeObject(forKey: Self.savedKey)
+            return
+        }
+        let saved = Saved(
+            taskID: task.id, recordID: record?.id,
+            phases: plan.phases.map { .init(kind: $0.kind, minutes: $0.minutes) },
+            structureName: plan.structureName, phaseIndex: phaseIndex, isPaused: isPaused,
+            finished: finished, phaseEndsAt: phaseEndsAt, phaseStartedAt: phaseStartedAt,
+            pausedRemaining: pausedRemaining, bankedFocusSeconds: bankedFocusSeconds,
+            broken: recordingState == .broken, breakReason: breakReason
+        )
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
+    }
+
+    /// Called once at launch, before orphaned Activities and alerts are cleaned up.
+    func restore(context: ModelContext) {
+        guard task == nil, let data = UserDefaults.standard.data(forKey: Self.savedKey),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
+        let taskID = saved.taskID
+        guard let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == taskID })).first,
+              task.status.isOpen
+        else {
+            UserDefaults.standard.removeObject(forKey: Self.savedKey)
+            return
+        }
+        if let recordID = saved.recordID {
+            record = try? context.fetch(FetchDescriptor<FocusSessionRecord>(predicate: #Predicate { $0.id == recordID })).first
+        }
+        self.task = task
+        plan = FocusPlan(phases: saved.phases.map { FocusPhase(kind: $0.kind, minutes: $0.minutes) },
+                         structureName: saved.structureName)
+        phaseIndex = saved.phaseIndex
+        isPaused = saved.isPaused
+        finished = saved.finished
+        phaseEndsAt = saved.phaseEndsAt
+        phaseStartedAt = saved.phaseStartedAt
+        pausedRemaining = saved.pausedRemaining
+        bankedFocusSeconds = saved.bankedFocusSeconds
+        breakReason = saved.breakReason
+        // A recording can't outlive the app: leaving it already broke the session, and only
+        // that verdict needs carrying over. The camera itself never comes back.
+        if saved.broken { recordingState = .broken }
+        guard !finished else { return }
+        Self.endOrphanedActivities()
+        schedulePhaseAlerts()
+        startActivity()
+        advanceIfNeeded()
     }
 
     // MARK: - Focus Recording
@@ -372,14 +453,16 @@ final class FocusSessionController {
         #if canImport(ActivityKit)
         guard ActivityAuthorizationInfo().areActivitiesEnabled, let state = currentContentState() else { return }
         let attributes = FocusActivityAttributes(taskTitle: task?.title ?? "Focus")
-        activity = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: nil))
+        activity = try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: phaseEndsAt))
         #endif
     }
 
     private func updateActivity() {
         #if canImport(ActivityKit)
         guard let activity, let state = currentContentState() else { return }
-        Task { await activity.update(.init(state: state, staleDate: nil)) }
+        // Stale at the phase's end: a suspended app can't push the next phase, so the widget
+        // says the block is over instead of sitting at 0:00 as if nothing happened.
+        Task { await activity.update(.init(state: state, staleDate: phaseEndsAt)) }
         #endif
     }
 
@@ -393,7 +476,7 @@ final class FocusSessionController {
         #endif
     }
 
-    /// The controller lives only in memory, so any Activity still around at launch belongs to
+    /// Any Activity still around at launch with no session restored belongs to
     /// a session that died with the app (force-quit, crash, update) and would otherwise sit on
     /// the Lock Screen counting down to nothing.
     static func endOrphanedActivities() {

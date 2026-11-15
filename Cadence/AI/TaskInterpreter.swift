@@ -72,13 +72,20 @@ struct TaskInterpreter {
 
         // Only when the user actually said "by", "due" or "before" — the model otherwise
         // invents a due date from any mentioned day, and the sheet then shows one nobody set.
-        if local.deadline != nil, let deadlineDay = validDay(response.deadline, now: now) {
-            result.deadline = calendar.date(bySettingHour: 23, minute: 59, second: 0, of: deadlineDay)
+        // Keeps the local time of day, so "by 5pm" stays 5pm rather than becoming end of day.
+        if let localDeadline = local.deadline, let deadlineDay = validDay(response.deadline, now: now) {
+            let time = calendar.dateComponents([.hour, .minute], from: localDeadline)
+            result.deadline = calendar.date(bySettingHour: time.hour ?? 23, minute: time.minute ?? 59, second: 0, of: deadlineDay)
         }
+        // "by 5pm" is when it must be done; the model tends to hand that back as a start time.
+        let localHasDeadlineTime = local.deadline.map {
+            calendar.component(.hour, from: $0) != 23 || calendar.component(.minute, from: $0) != 59
+        } ?? false
 
         result.partOfDay = PartOfDay(rawValue: response.partOfDay) ?? local.partOfDay
 
-        if let time = validTime(response.time), let base = result.scheduledDay ?? local.scheduledDay {
+        if !(localHasDeadlineTime && local.explicitTime == nil),
+           let time = validTime(response.time), let base = result.scheduledDay ?? local.scheduledDay {
             result.explicitTime = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: base)
         }
 

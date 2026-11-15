@@ -7,7 +7,20 @@ import WidgetKit
 enum WidgetBridge {
     static func refresh(context: ModelContext, now: Date = Date()) {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+        var snapshot = makeSnapshot(tasks: tasks, now: now)
+        // The widget can't open the store, so it gets the coming days ready-made and switches
+        // at midnight — otherwise it showed yesterday's list until the app was next opened.
+        let calendar = Calendar.current
+        snapshot.nextDays = (1...7).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now))
+                .map { makeSnapshot(tasks: tasks, now: $0) }
+        }
 
+        WidgetSnapshotStore.write(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private static func makeSnapshot(tasks: [TaskItem], now: Date) -> WidgetSnapshot {
         // Shared with the Day list, so the widget's count of "today" can never drift from
         // the app's again — it previously undercounted an untimed task completed today, since
         // its own filter required `status.isOpen`, which a completed task fails.
@@ -36,7 +49,7 @@ enum WidgetBridge {
 
         // Counted over the same set that is listed, carried-over work included, so the
         // "2/5" in the header always adds up against the rows underneath it.
-        let snapshot = WidgetSnapshot(
+        return WidgetSnapshot(
             generatedAt: now,
             entries: entries,
             completedToday: today.filter { $0.status == .completed }.count,
@@ -45,8 +58,5 @@ enum WidgetBridge {
                 .filter { $0.status != .completed }
                 .reduce(0) { $0 + ($1.estimate ?? 0) }
         )
-
-        WidgetSnapshotStore.write(snapshot)
-        WidgetCenter.shared.reloadAllTimelines()
     }
 }

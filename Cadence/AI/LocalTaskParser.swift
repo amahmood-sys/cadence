@@ -11,25 +11,52 @@ struct LocalTaskParser {
         let normalized = input
             .replacingOccurrences(of: "\u{2019}", with: "'")
             .replacingOccurrences(of: "\u{2018}", with: "'")
-        var scanner = PhraseScanner(normalized.lowercased())
+        // Not lowercased: every pattern is case-insensitive, and the title is cut from this
+        // string, so "Professor Smith" keeps its capitals.
+        var scanner = PhraseScanner(normalized)
 
         let recurrence = scanner.matchRecurrence()
+        // Before durations: "in 2 hours" is when to start, not how long.
+        let startOffset = scanner.matchRelativeStart()
         let duration = scanner.matchDuration()
         let deadlineToken = scanner.matchDeadline()
-        let dayToken = scanner.matchRelativeDay()
+        let deadlineTime = scanner.matchDeadlineTime()
+        var dayToken = scanner.matchRelativeDay()
         let timeToken = scanner.matchTime()
         let partOfDay = timeToken?.partOfDay ?? scanner.matchPartOfDay()
         let importance = scanner.matchImportance()
 
-        let title = Titlecase.clean(scanner.remainder, fallback: normalized)
+        // "gym every monday" starts on the next Monday, not today.
+        if dayToken == nil, let recurrence {
+            let day = String(recurrence.dropFirst("every ".count))
+            if day == "weekend" { dayToken = .weekend }
+            else if WeekdayNames.full.contains(day) { dayToken = .weekday(WeekdayNames.index(day), forceNext: false) }
+        }
+
+        let title = Titlecase.clean(scanner.titleRemainder, fallback: normalized)
         let category = CategoryClassifier.classify(title: title, original: input)
 
+        let relativeStart = startOffset.map { now.addingTimeInterval(TimeInterval($0 * 60)) }
         let scheduledDay = dayToken.map { resolveDay($0, now: now) }
+            ?? relativeStart.map { calendar.startOfDay(for: $0) }
             ?? partOfDay.flatMap { _ in calendar.startOfDay(for: now) }
-        let deadline = deadlineToken.map { endOfDay(resolveDay($0, now: now)) }
 
-        var explicitTime: Date?
-        if let timeToken, let hourMinute = timeToken.hourMinute {
+        var deadline = deadlineToken.map { endOfDay(resolveDay($0, now: now)) }
+        if let deadlineTime {
+            let base = deadlineToken.map { resolveDay($0, now: now) } ?? scheduledDay ?? calendar.startOfDay(for: now)
+            deadline = calendar.date(bySettingHour: deadlineTime.hour, minute: deadlineTime.minute, second: 0, of: base)
+            // "by 5pm" said at 6pm means tomorrow's 5pm.
+            if deadlineToken == nil, scheduledDay == nil, let passed = deadline, passed <= now {
+                deadline = calendar.date(byAdding: .day, value: 1, to: passed)
+            }
+        }
+
+        var explicitTime = relativeStart
+        if let timeToken, var hourMinute = timeToken.hourMinute {
+            // "at 8 tonight" is 20:00, whatever the bare-hour rule would pick.
+            if timeToken.isBare, hourMinute.hour < 12, [.afternoon, .evening, .night].contains(partOfDay) {
+                hourMinute.hour += 12
+            }
             let base = scheduledDay ?? calendar.startOfDay(for: now)
             explicitTime = calendar.date(
                 bySettingHour: hourMinute.hour,
@@ -133,6 +160,8 @@ enum DayToken {
 struct TimeToken {
     var hourMinute: (hour: Int, minute: Int)?
     var partOfDay: PartOfDay?
+    /// No am/pm given, so a part of day said alongside may still move it.
+    var isBare = false
 }
 
 struct DurationToken {
@@ -152,9 +181,11 @@ private struct PhraseScanner {
         self.working = input
     }
 
-    var remainder: String {
+    /// What is left, with each consumed span still marked, so the title cleaner can tell
+    /// connective words left beside a consumed phrase ("gym on ·") from real ones ("check in").
+    var titleRemainder: String {
         working
-            .replacingOccurrences(of: String(Self.sentinel), with: " ")
+            .replacingOccurrences(of: String(Self.sentinel), with: " \(Titlecase.hole) ")
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -178,6 +209,19 @@ private struct PhraseScanner {
             working.replaceSubrange(full, with: replacement)
         }
         return groups
+    }
+
+    // MARK: Relative start
+
+    /// Minutes from now.
+    mutating func matchRelativeStart() -> Int? {
+        if let groups = consume(#"\bin\s+(a|an|one|two|three|four|five|six|half an|a couple of|\d+(?:\.\d+)?)\s*(hours?|hrs?)\b"#) {
+            return Int((NumberWords.value(groups[1]) ?? 1) * 60)
+        }
+        if let groups = consume(#"\bin\s+(a few|five|ten|fifteen|twenty|thirty|forty[- ]five|\d+)\s*(minutes?|mins?)\b"#) {
+            return Int(NumberWords.value(groups[1]) ?? 10)
+        }
+        return nil
     }
 
     // MARK: Duration
@@ -209,9 +253,21 @@ private struct PhraseScanner {
 
     mutating func matchDeadline() -> DayToken? {
         for keyword in ["by", "due(?:\\s+on)?", "before"] {
-            if let groups = consume(#"\b"# + keyword + #"\s+(today|tonight|tomorrow|this\s+weekend|next\s+week|end\s+of\s+(?:the\s+)?week|(?:next\s+)?\#(WeekdayNames.pattern))\b"#) {
+            if let groups = consume(#"\b"# + keyword + #"\s+(today|tonight|tomorrow|tmrw|tmr|tmw|this\s+weekend|next\s+week|end\s+of\s+(?:the\s+)?week|(?:next\s+)?\#(WeekdayNames.pattern))\b"#) {
                 return DayToken.from(phrase: groups[1])
             }
+        }
+        return nil
+    }
+
+    /// "by 5pm" is a latest finish, not a start time. Needs am/pm or a colon, so "before
+    /// my 2pm meeting" and "by 3 people" are left alone.
+    mutating func matchDeadlineTime() -> (hour: Int, minute: Int)? {
+        if let groups = consume(#"\b(?:by|before|due(?:\s+at)?)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b"#) {
+            return HourResolver.resolve(hour: groups[1], minute: groups[2], meridiem: groups[3])
+        }
+        if let groups = consume(#"\b(?:by|before|due(?:\s+at)?)\s+(\d{1,2}):(\d{2})\b"#) {
+            return HourResolver.resolve(hour: groups[1], minute: groups[2], meridiem: "")
         }
         return nil
     }
@@ -220,8 +276,9 @@ private struct PhraseScanner {
 
     mutating func matchRelativeDay() -> DayToken? {
         if consume(#"\bthe\s+day\s+after\s+tomorrow\b"#) != nil { return .dayAfterTomorrow }
-        if consume(#"\btomorrow\b"#) != nil { return .tomorrow }
-        if consume(#"\b(today|tonight|this\s+evening|this\s+morning|this\s+afternoon)\b"#) != nil { return .today }
+        if consume(#"\b(tomorrow|tmrw|tmr|tmw)\b"#) != nil { return .tomorrow }
+        // "tonight" / "this evening" are left for `matchPartOfDay`, which keeps the time of day.
+        if consume(#"\btoday\b"#) != nil { return .today }
         if consume(#"\b(this|next)\s+weekend\b"#) != nil { return .weekend }
         if consume(#"\bnext\s+week\b"#) != nil { return .nextWeek }
         if let groups = consume(#"\bin\s+(a|one|two|three|four|\d+)\s+weeks?\b"#) {
@@ -231,7 +288,7 @@ private struct PhraseScanner {
             return .inDays(Int(NumberWords.value(groups[1]) ?? 1))
         }
         if let groups = consume(#"\b(?:next|this|on)\s+(\#(WeekdayNames.pattern))\b"#) {
-            return .weekday(WeekdayNames.index(groups[1]), forceNext: groups[0].hasPrefix("next"))
+            return .weekday(WeekdayNames.index(groups[1]), forceNext: groups[0].lowercased().hasPrefix("next"))
         }
         if let groups = consume(#"\b(\#(WeekdayNames.pattern))\b"#) {
             return .weekday(WeekdayNames.index(groups[1]), forceNext: false)
@@ -244,10 +301,12 @@ private struct PhraseScanner {
 
     mutating func matchTime() -> TimeToken? {
         if let groups = consume(#"\bat\s+(\d{1,2}):(\d{2})\s*(am|pm)?\b"#) {
-            return TimeToken(hourMinute: HourResolver.resolve(hour: groups[1], minute: groups[2], meridiem: groups[3]), partOfDay: nil)
+            return TimeToken(hourMinute: HourResolver.resolve(hour: groups[1], minute: groups[2], meridiem: groups[3]),
+                             partOfDay: nil, isBare: groups[3].isEmpty)
         }
         if let groups = consume(#"\bat\s+(\d{1,2})\s*(am|pm)?\b"#) {
-            return TimeToken(hourMinute: HourResolver.resolve(hour: groups[1], minute: "0", meridiem: groups[2]), partOfDay: nil)
+            return TimeToken(hourMinute: HourResolver.resolve(hour: groups[1], minute: "0", meridiem: groups[2]),
+                             partOfDay: nil, isBare: groups[2].isEmpty)
         }
         if let groups = consume(#"\b(\d{1,2}):(\d{2})\s*(am|pm)\b"#) {
             return TimeToken(hourMinute: HourResolver.resolve(hour: groups[1], minute: groups[2], meridiem: groups[3]), partOfDay: nil)
@@ -255,13 +314,18 @@ private struct PhraseScanner {
         if let groups = consume(#"\b(\d{1,2})\s*(am|pm)\b"#) {
             return TimeToken(hourMinute: HourResolver.resolve(hour: groups[1], minute: "0", meridiem: groups[2]), partOfDay: nil)
         }
+        // "meeting 15:30" — a clock time needs no "at".
+        if let groups = consume(#"\b(\d{1,2}):(\d{2})\b"#) {
+            return TimeToken(hourMinute: HourResolver.resolve(hour: groups[1], minute: groups[2], meridiem: ""),
+                             partOfDay: nil, isBare: true)
+        }
         return nil
     }
 
     mutating func matchPartOfDay() -> PartOfDay? {
-        if consume(#"\b(?:in\s+the\s+)?morning\b"#) != nil { return .morning }
-        if consume(#"\b(?:in\s+the\s+)?afternoon\b"#) != nil { return .afternoon }
-        if consume(#"\b(?:in\s+the\s+)?evening\b"#) != nil { return .evening }
+        if consume(#"\b(?:in\s+the\s+|this\s+)?morning\b"#) != nil { return .morning }
+        if consume(#"\b(?:in\s+the\s+|this\s+)?afternoon\b"#) != nil { return .afternoon }
+        if consume(#"\b(?:(?:in\s+the\s+|this\s+)?evening|tonight)\b"#) != nil { return .evening }
         if consume(#"\b(?:at\s+)?night\b"#) != nil { return .night }
         return nil
     }
@@ -279,7 +343,7 @@ private struct PhraseScanner {
 
     mutating func matchRecurrence() -> String? {
         if let groups = consume(#"\bevery\s+(day|weekday|weekend|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"#) {
-            return "every \(groups[1])"
+            return "every \(groups[1].lowercased())"
         }
         if consume(#"\bevery\s+other\s+day\b"#) != nil { return "every other day" }
         if consume(#"\bdaily\b"#) != nil { return "daily" }
@@ -292,10 +356,10 @@ private struct PhraseScanner {
 
 extension DayToken {
     static func from(phrase: String) -> DayToken {
-        let normalized = phrase.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        let normalized = phrase.lowercased().replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         switch normalized {
         case "today", "tonight": return .today
-        case "tomorrow": return .tomorrow
+        case "tomorrow", "tmrw", "tmr", "tmw": return .tomorrow
         case "this weekend": return .weekend
         case "next week", "end of week", "end of the week": return .nextWeek
         default:
@@ -308,6 +372,8 @@ extension DayToken {
 enum WeekdayNames {
     /// Full names plus the short forms people actually type. No "sat"/"sun": "study for the SAT"
     /// must not become a Saturday task. Longest alternatives first so "thurs" isn't cut to "thu".
+    static let full = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+
     static let pattern = "(?:monday|mon|tuesday|tues|tue|wednesday|weds|wed|thursday|thurs|thur|thu|friday|fri|saturday|sunday)"
 
     /// Foundation weekday numbering: 1 = Sunday. Keyed on the first two letters so every
@@ -359,9 +425,9 @@ enum HourResolver {
         if mer == "pm" && h < 12 { h += 12 }
         else if mer == "am" && h == 12 { h = 0 }
         else if mer.isEmpty {
-            // A bare hour reads as the one a person would actually mean: "at 6" is the evening,
-            // "at 9" is the morning.
-            if (1...6).contains(h) { h += 12 }
+            // A bare hour reads as the one a person would actually mean: "at 7" is the evening,
+            // "at 9" is the morning. Same rule the on-device model is given.
+            if (1...7).contains(h) { h += 12 }
         }
         return (h, min(m, 59))
     }
@@ -374,10 +440,16 @@ enum Titlecase {
         "i gotta", "i must", "need to", "have to", "add",
     ]
 
+    /// Marks where the scanner consumed a phrase. Never typed by a person.
+    static let hole = "\u{1}"
+
     static func clean(_ text: String, fallback: String) -> String {
         var result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A phrase consumed off the front ("tomorrow I need to…") mustn't hide the filler.
+        while result.hasPrefix(hole) { result = String(result.dropFirst()).trimmingCharacters(in: .whitespaces) }
 
-        for filler in leadingFiller where result.hasPrefix(filler) {
+        // Word boundary required: "address envelopes" is not "add" + "ress envelopes".
+        for filler in leadingFiller where result.lowercased().hasPrefix(filler + " ") {
             result = String(result.dropFirst(filler.count)).trimmingCharacters(in: .whitespaces)
             break
         }
@@ -388,15 +460,26 @@ enum Titlecase {
             "on", "at", "for", "by", "in", "this", "next", "the", "and", "a", "an", "to",
             "it's", "its", "it", "is", "was", "my", "of", "but", "so", "then", "before", "after",
         ]
+        // Only words left right behind a consumed phrase go: "check in" and "hand essay in" keep theirs.
+        var besideHole = false
         while true {
             result = result
                 .replacingOccurrences(of: "\\s+([,;.])", with: "$1", options: .regularExpression)
                 .trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:-"))
-            guard let last = result.split(separator: " ").last,
-                  danglers.contains(String(last).trimmingCharacters(in: CharacterSet(charactersIn: ",.;:")))
-            else { break }
+            guard let last = result.split(separator: " ").last else { break }
+            if String(last) == hole {
+                besideHole = true
+            } else if !besideHole || !danglers.contains(
+                String(last).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ",.;:"))) {
+                break
+            }
             result = result.split(separator: " ").dropLast().joined(separator: " ")
         }
+        result = result
+            .replacingOccurrences(of: hole, with: " ")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+([,;.])", with: "$1", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:-"))
 
         if result.isEmpty {
             result = fallback.trimmingCharacters(in: .whitespacesAndNewlines)

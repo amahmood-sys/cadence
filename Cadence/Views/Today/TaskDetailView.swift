@@ -33,6 +33,8 @@ struct TaskDetailView: View {
             .scrollDismissesKeyboard(.interactively)
             .dismissKeyboardOnTap()
             .navigationBarTitleDisplayMode(.inline)
+            // Swiping the sheet down skips Done; text edits would otherwise be left to autosave.
+            .onDisappear { save() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { save(); dismiss() }
@@ -261,8 +263,7 @@ struct TaskDetailView: View {
         task.repeatRule = .never
         if task.status == .scheduled { task.status = .inbox }
         NotificationService.cancelTaskReminder(for: task)
-        calendarService.removeEvent(for: task)
-        task.calendarEventID = nil
+        if calendarService.removeEvent(for: task) { task.calendarEventID = nil }
         save()
     }
 
