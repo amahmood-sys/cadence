@@ -96,8 +96,8 @@ struct TodayWidgetView: View {
     }
 
     var body: some View {
-        // The whole widget is one tap target that opens the app; per-row links would be
-        // fiddly at small sizes and the app is where you act anyway.
+        // The widget opens the app on a tap; only each row's circle is its own target, which
+        // completes the task in place.
         Group {
             switch family {
             case .accessoryCircular: lockCircular
@@ -181,6 +181,19 @@ struct TodayWidgetView: View {
     }
 
     private func row(_ entry: WidgetSnapshot.Entry) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Button(intent: CompleteTaskIntent(taskID: entry.id)) {
+                Image(systemName: "circle")
+                    .font(family == .systemSmall ? .title3 : .body)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Complete \(entry.title)")
+            rowText(entry)
+        }
+    }
+
+    private func rowText(_ entry: WidgetSnapshot.Entry) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(timeLabel(entry))
                 .font(family == .systemSmall ? .caption : .caption2)

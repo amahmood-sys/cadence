@@ -94,6 +94,9 @@ final class CaptureModel {
     var isThinking = false
     var proposal: Proposal?
     var errorMessage: String?
+    /// Set when the text arrived from Siri or Shortcuts, so the sheet goes straight to the
+    /// proposal instead of waiting for a second "Add" on words already given.
+    var submitOnAppear = false
 
     private var lastInputs: SchedulingInputs?
     private var lastBusy: [BusyInterval] = []
@@ -270,7 +273,7 @@ final class CaptureModel {
         lastEngine = nil
     }
 
-    private static func scheduledBlocks(from tasks: [TaskItem]) -> [BusyInterval] {
+    static func scheduledBlocks(from tasks: [TaskItem]) -> [BusyInterval] {
         tasks.compactMap { task in
             guard task.status.isOpen, let start = task.scheduledStart, let end = task.scheduledEnd else { return nil }
             return BusyInterval(start: start, end: end, title: task.title, isCalendarEvent: false)

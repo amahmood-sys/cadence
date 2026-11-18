@@ -11,6 +11,7 @@ struct TodayView: View {
 
     @State private var focusTask: TaskItem?
     @State private var detailTask: TaskItem?
+    @State private var rescheduling: [TaskItem]?
 
     private var preferences: Preferences { preferenceRecords.first ?? Preferences() }
     private var actions: TaskActions {
@@ -31,6 +32,19 @@ struct TodayView: View {
                     if let next = nextTask(in: work, now: now) {
                         nextBanner(next)
                             .padding(.top, 28)
+                    }
+
+                    let slipped = work.carriedOver.filter { $0.status.isOpen }
+                    if !slipped.isEmpty {
+                        Button { rescheduling = slipped } label: {
+                            Label(
+                                slipped.count == 1 ? "1 from earlier · find a new time" : "\(slipped.count) from earlier · find new times",
+                                systemImage: "arrow.uturn.forward"
+                            )
+                            .font(.footnote.weight(.semibold))
+                            .frame(minHeight: 44)
+                        }
+                        .padding(.top, 20)
                     }
 
                     if work.all.isEmpty && events.isEmpty {
@@ -59,6 +73,9 @@ struct TodayView: View {
         }
         .sheet(item: $detailTask) { task in
             TaskDetailView(task: task) { focusTask = task }
+        }
+        .sheet(isPresented: Binding(get: { rescheduling != nil }, set: { if !$0 { rescheduling = nil } })) {
+            RescheduleSheet(tasks: rescheduling ?? [])
         }
     }
 

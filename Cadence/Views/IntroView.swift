@@ -12,7 +12,8 @@ struct IntroView: View {
     }
 
     // Claims here are verified against the code: no networking, FoundationModels parser with an
-    // offline fallback, widgets + Live Activity, optional CloudKit sync.
+    // offline fallback, Siri intent + read-only Reminders import, widgets + Live Activity,
+    // optional CloudKit sync.
     private let pages = [
         Page(icon: "text.bubble", title: "Just say it",
              body: "Type a task the way you'd say it — “history essay thurs 1hr” — and Cadence works out the title, day and length."),
@@ -20,10 +21,12 @@ struct IntroView: View {
              body: "Understanding runs on Apple's on-device model. Nothing leaves your phone, and capture still works offline without it."),
         Page(icon: "checkmark.circle", title: "You approve every plan",
              body: "Cadence suggests free time around your calendar. Nothing is scheduled until you tap Approve."),
+        Page(icon: "mic.circle", title: "Add from anywhere",
+             body: "Say “Add to Cadence” to Siri, or bring in tasks you already keep in Reminders."),
         Page(icon: "timer", title: "Focus, on your Lock Screen",
              body: "Work is split into focus blocks and breaks, with a live timer on the Lock Screen and Dynamic Island."),
         Page(icon: "square.grid.2x2", title: "Widgets for your day",
-             body: "Add Cadence to your Home or Lock Screen to see what's next and start a session in one tap."),
+             body: "Add Cadence to your Home or Lock Screen to see what's next, and tick tasks off right from the widget."),
         Page(icon: "moon.stars", title: "A gentle look back",
              body: "Quick morning and evening check-ins, with a short read-back of your day written on your device."),
         Page(icon: "lock.icloud", title: "No account needed",

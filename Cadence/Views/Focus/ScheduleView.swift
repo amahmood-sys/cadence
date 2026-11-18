@@ -13,6 +13,7 @@ struct ScheduleView: View {
     @Query private var preferenceRecords: [Preferences]
     @State private var detailTask: TaskItem?
     @State private var focusTask: TaskItem?
+    @State private var showReminderImport = false
     @State private var selectedDay = Calendar.current.startOfDay(for: Date())
 
     private let calendar = Calendar.current
@@ -102,6 +103,13 @@ struct ScheduleView: View {
                             }
                         }
                     }
+
+                    Button { showReminderImport = true } label: {
+                        Label("Bring in from Reminders", systemImage: "checklist")
+                            .font(.footnote.weight(.semibold))
+                            .frame(minHeight: 44)
+                    }
+                    .padding(.top, 12)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 8)
@@ -116,6 +124,9 @@ struct ScheduleView: View {
         }
         .fullScreenCover(item: $focusTask) { task in
             FocusSessionView(task: task)
+        }
+        .sheet(isPresented: $showReminderImport) {
+            ReminderImportView()
         }
     }
 

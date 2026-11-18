@@ -125,6 +125,11 @@ struct CaptureSheet: View {
         .background(Theme.sheet)
         .presentationDetents([.height(220), .medium])
         .task {
+            if capture.submitOnAppear {
+                capture.submitOnAppear = false
+                submit()
+                return
+            }
             // Straight into typing — the point of the button is speed.
             focused = true
         }

@@ -57,6 +57,24 @@ struct TaskActions {
         }
     }
 
+    /// Completes whatever was ticked in the Today widget since the app last ran. No undo toast:
+    /// the tap happened somewhere else, maybe hours ago, and the task can be unticked here.
+    func applyWidgetCompletions() {
+        let ids = WidgetCompletions.pending
+        guard !ids.isEmpty else { return }
+        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+        // An ID with no open task (deleted, or already done on another device) is just dropped.
+        for task in tasks where ids.contains(task.id) && task.status.isOpen {
+            session.discardIfTracking(task, context: context)
+            task.complete()
+            NotificationService.cancelTaskReminder(for: task)
+            continueSeries(after: task)
+        }
+        try? context.save()
+        WidgetCompletions.clear(ids)
+        WidgetBridge.refresh(context: context)
+    }
+
     /// Creates the next task in a repeating series and moves the rule onto it, so un-ticking
     /// and re-ticking the finished one can't create a second copy. Caller saves.
     @discardableResult

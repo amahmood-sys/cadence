@@ -423,7 +423,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Cadence/Cadence.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = LXU9K7QU2F;
 				ENABLE_PREVIEWS = YES;
@@ -434,6 +434,7 @@
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "Cadence reads your calendar to suggest task times that do not collide with your existing events. If you turn on calendar sync, it also creates a separate Cadence calendar and adds events there for tasks you schedule.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Cadence uses the front camera to make a timelapse of a focus session when you choose to record one. Clips stay on this device.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Cadence saves your focus timelapse to Photos when you tap Save to Photos.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Cadence reads your open reminders only when you choose to bring some in as tasks. It never changes or deletes them.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -443,7 +444,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aayanmahmood.cadence;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -459,7 +460,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Cadence/Cadence.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = LXU9K7QU2F;
 				ENABLE_PREVIEWS = YES;
@@ -470,6 +471,7 @@
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "Cadence reads your calendar to suggest task times that do not collide with your existing events. If you turn on calendar sync, it also creates a separate Cadence calendar and adds events there for tasks you schedule.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Cadence uses the front camera to make a timelapse of a focus session when you choose to record one. Clips stay on this device.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Cadence saves your focus timelapse to Photos when you tap Save to Photos.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Cadence reads your open reminders only when you choose to bring some in as tasks. It never changes or deletes them.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -479,7 +481,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aayanmahmood.cadence;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -493,7 +495,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = CadenceWidgets/CadenceWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = LXU9K7QU2F;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "CadenceWidgets-Info.plist";
@@ -505,7 +507,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aayanmahmood.cadence.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -523,7 +525,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = CadenceWidgets/CadenceWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = LXU9K7QU2F;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "CadenceWidgets-Info.plist";
@@ -535,7 +537,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aayanmahmood.cadence.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -552,11 +554,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = LXU9K7QU2F;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.7;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aayanmahmood.cadence.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -573,11 +575,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = LXU9K7QU2F;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.7;
+				MARKETING_VERSION = 0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aayanmahmood.cadence.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -109,6 +109,61 @@ final class CalendarService {
             .sorted { $0.start < $1.start }
     }
 
+    // MARK: - Reminders (read-only import)
+
+    /// An open Apple Reminder, copied out of EventKit so it can cross back to the main actor.
+    struct OpenReminder: Identifiable, Hashable {
+        let id: String
+        let title: String
+        let notes: String
+        let due: Date?
+        let listName: String
+    }
+
+    /// Asked for only when the person opens the import sheet, never at launch — most people
+    /// will never use it, and an unexplained Reminders prompt reads as overreach.
+    /// Throws with a sentence the sheet can show as-is.
+    func openReminders() async throws -> [OpenReminder] {
+        var granted = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+        if EKEventStore.authorizationStatus(for: .reminder) == .notDetermined {
+            granted = (try? await store.requestFullAccessToReminders()) ?? false
+        }
+        guard granted else { throw ReminderAccessError() }
+        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        return await withCheckedContinuation { continuation in
+            store.fetchReminders(matching: predicate) { reminders in
+                let open = (reminders ?? []).compactMap { reminder -> OpenReminder? in
+                    let title = (reminder.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    // A shared list never upgraded to new Reminders holds only iOS's own
+                    // placeholder rows ("Where are my reminders?"); iOS marks its name with ⚠️.
+                    // shortcut: matched on that marker, as EventKit exposes no flag for it.
+                    guard !title.isEmpty, reminder.calendar?.title.unicodeScalars.contains("\u{26A0}") != true else { return nil }
+                    return OpenReminder(
+                        id: reminder.calendarItemExternalIdentifier ?? reminder.calendarItemIdentifier,
+                        title: title,
+                        notes: reminder.notes ?? "",
+                        // `.date` on bare components is nil unless they carry a calendar.
+                        due: reminder.dueDateComponents.flatMap { Calendar.current.date(from: $0) },
+                        listName: reminder.calendar?.title ?? ""
+                    )
+                }
+                continuation.resume(returning: open.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) })
+            }
+        }
+    }
+
+    struct ReminderAccessError: LocalizedError {
+        var errorDescription: String? {
+            "Cadence can't see your reminders. Allow it in \(CalendarService.remindersPathHint)."
+        }
+    }
+
+    #if os(iOS)
+    fileprivate static let remindersPathHint = "iOS Settings → Privacy & Security → Reminders"
+    #else
+    fileprivate static let remindersPathHint = "System Settings → Privacy & Security → Reminders"
+    #endif
+
     // MARK: - Writing (the dedicated "Cadence" calendar)
 
     /// Finds the calendar Cadence created for itself, or creates it once and remembers its

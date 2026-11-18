@@ -136,11 +136,23 @@ struct RootView: View {
             refillRandomReminders()
             // Events added in Calendar while Cadence was in the background.
             calendarService.refresh(from: Date())
+            applyWidgetCompletions()
             // Catches the widget up on whatever iCloud merged in while this device was closed.
             WidgetBridge.refresh(context: context)
         }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
             calendarService.refresh(from: Date())
+        }
+        // `initial: true` covers a cold launch, where the intent ran before this view existed.
+        .onChange(of: CaptureInbox.shared.pending, initial: true) { _, text in
+            guard let text else { return }
+            CaptureInbox.shared.pending = nil
+            // Not over a proposal already being reviewed — that one would be silently replaced.
+            guard capture.proposal == nil else { return }
+            capture.input = text
+            // An already-open sheet won't re-run its appear hook, so it just gets the text.
+            capture.submitOnAppear = !showCapture
+            showCapture = true
         }
         .onChange(of: preferences.count) { _, _ in dedupePreferences() }
         .onChange(of: preferences.first?.themeRawValue) { _, _ in
@@ -159,6 +171,8 @@ struct RootView: View {
                 NotificationService.cancelFocusAlerts(count: 64)
             }
             ensurePreferences()
+            // After `restore`, so a widget tick on the task being focused banks its time.
+            applyWidgetCompletions()
             applyTheme()
             FocusRecorder.sweepOldClips()
             #if DEBUG
@@ -254,6 +268,12 @@ struct RootView: View {
         else { return }
         for record in preferences where record !== keep { context.delete(record) }
         try? context.save()
+    }
+
+    private func applyWidgetCompletions() {
+        TaskActions(context: context, undo: undo, session: focus, calendarService: calendarService,
+                    preferences: preferences.first ?? Preferences())
+            .applyWidgetCompletions()
     }
 
     private func ensurePreferences() {

@@ -67,6 +67,20 @@ struct SchedulingEngine {
         return Array(found.sorted { $0.score > $1.score }.prefix(limit))
     }
 
+    /// New homes for several tasks at once, most important first. Each pick is booked before
+    /// the next search, so two tasks are never offered the same opening. A task with no room in
+    /// the next week is left out rather than forced somewhere.
+    func rehome(_ items: [(id: UUID, inputs: SchedulingInputs)], busy: [BusyInterval], now: Date = Date()) -> [UUID: ScheduleCandidate] {
+        var booked = busy
+        var result: [UUID: ScheduleCandidate] = [:]
+        for item in items.sorted(by: { $0.inputs.importance > $1.inputs.importance }) {
+            guard let best = candidates(for: item.inputs, busy: booked, now: now, limit: 1).first else { continue }
+            result[item.id] = best
+            booked.append(BusyInterval(start: best.start, end: best.end, title: "", isCalendarEvent: false))
+        }
+        return result
+    }
+
     private func slots(on day: Date, inputs: SchedulingInputs, busy: [BusyInterval], now: Date, dayShift: Int) -> [ScheduleCandidate] {
         guard let windowStart = calendar.date(bySettingHour: workdayStartMinutes / 60, minute: workdayStartMinutes % 60, second: 0, of: day),
               let windowEnd = calendar.date(bySettingHour: workdayEndMinutes / 60, minute: workdayEndMinutes % 60, second: 0, of: day)

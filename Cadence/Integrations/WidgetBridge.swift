@@ -7,13 +7,21 @@ import WidgetKit
 enum WidgetBridge {
     static func refresh(context: ModelContext, now: Date = Date()) {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
-        var snapshot = makeSnapshot(tasks: tasks, now: now)
+        // Ticks from the widget not yet applied stay ticked, or a refresh in between would
+        // briefly put them back.
+        let ticked = WidgetCompletions.pending
+        func dayView(at date: Date) -> WidgetSnapshot {
+            var day = makeSnapshot(tasks: tasks, now: date)
+            ticked.forEach { day.markCompleted($0) }
+            return day
+        }
+        var snapshot = dayView(at: now)
         // The widget can't open the store, so it gets the coming days ready-made and switches
         // at midnight — otherwise it showed yesterday's list until the app was next opened.
         let calendar = Calendar.current
         snapshot.nextDays = (1...7).compactMap { offset in
             calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now))
-                .map { makeSnapshot(tasks: tasks, now: $0) }
+                .map { dayView(at: $0) }
         }
 
         WidgetSnapshotStore.write(snapshot)
