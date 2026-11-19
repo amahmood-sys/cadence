@@ -14,6 +14,16 @@ struct SettingsView: View {
     // repo's default branch via GitHub Pages.
     static let privacyPolicyURL = URL(string: "https://amahmood-sys.github.io/cadence/")!
     static let feedbackURL = URL(string: "https://github.com/amahmood-sys/cadence-feedback")!
+    // Most App Store users have no GitHub account. Version in the subject so replies can tell
+    // which build a report is about without asking.
+    static let emailURL: URL = {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = "cadence.taskplanner@outlook.com"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        c.queryItems = [URLQueryItem(name: "subject", value: "Cadence \(version) feedback")]
+        return c.url!
+    }()
     @State private var showReminderComposer = false
     @AppStorage(SyncSettings.iCloudSyncKey) private var iCloudSyncEnabled = true
 
@@ -154,7 +164,8 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Link("Send feedback", destination: Self.feedbackURL)
+                    Link("Email us", destination: Self.emailURL)
+                    Link("Send feedback on GitHub", destination: Self.feedbackURL)
                 }
                         }
             .listRowBackground(Theme.surface)

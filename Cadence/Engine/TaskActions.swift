@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftData
 import SwiftUI
 
@@ -37,6 +38,7 @@ struct TaskActions {
         WidgetBridge.refresh(context: context)
 
         guard !wasCompleted else { return }
+        askForReviewIfEarned()
         undo.offer("Completed") {
             withAnimation(.snappy(duration: 0.28)) {
                 task.status = previousStatus
@@ -54,6 +56,24 @@ struct TaskActions {
             if preferences.notificationsEnabled {
                 NotificationService.scheduleTaskReminder(for: task)
             }
+        }
+    }
+
+    /// Second review moment, for people who never run a long focus session: a fifth finished task
+    /// means the app has been useful. Shares the once-per-version cap (same key) with the focus prompt.
+    private func askForReviewIfEarned() {
+        let key = "lastReviewPromptVersion"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let completed = TaskStatus.completed.rawValue
+        let done = (try? context.fetchCount(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.statusRaw == completed }))) ?? 0
+        guard done >= 5, UserDefaults.standard.string(forKey: key) != version else { return }
+        UserDefaults.standard.set(version, forKey: key)
+        Task { @MainActor in
+            // Let the tick animation and undo toast land first, like the focus prompt does.
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let scene = UIApplication.shared.connectedScenes
+                .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }
+            AppStore.requestReview(in: scene)
         }
     }
 
